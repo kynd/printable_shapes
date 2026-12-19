@@ -73,6 +73,72 @@ function barMesh(a, b, width, height) {
   return { positions, triangles };
 }
 
+// Support pillars: the parts stand on a thin peg, so each also gets three
+// slim columns from the bed up to the underside of its canopy, tied to the
+// runner at the foot. Each column narrows to a small tip that just fuses with
+// the part, so it snaps off cleanly, like a resin print's supports.
+export const SUPPORT = { width: 1.2, tip: 0.5, taper: 1.2, bite: 0.15, count: 3, minHeight: 2 };
+
+// Lowest downward-facing surface of a mesh straight above (x, y), higher than zMin
+function underside(m, x, y, zMin) {
+  let best = Infinity;
+  for (const t of m.triangles) {
+    const a = m.positions[t[0]], b = m.positions[t[1]], c = m.positions[t[2]];
+    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d;
+    const l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d;
+    if (l1 < 0 || l2 < 0 || l1 + l2 > 1) continue;
+    const z = l1 * a[2] + l2 * b[2] + (1 - l1 - l2) * c[2];
+    if (z < zMin || z >= best) continue;
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0) best = z;   // faces down
+  }
+  return best;
+}
+
+// Where a part's support columns go, in the part's own frame (peg at the origin)
+export function partSupports(mesh, sp = SUPPORT) {
+  let R = 0;
+  for (const p of mesh.positions) R = Math.max(R, Math.hypot(p[0], p[1]));
+  const r = Math.min(4.5, Math.max(2.2, 0.65 * R)), out = [];
+  for (let k = 0; k < sp.count; k++) {
+    const a = Math.PI / 2 + k * 2 * Math.PI / sp.count, x = r * Math.cos(a), y = r * Math.sin(a);
+    const zTip = underside(mesh, x, y, 0.7);
+    // the column stops short of the part under all four corners of its top
+    const h = sp.width / 2;
+    const zCorner = Math.min(...[[-h, -h], [h, -h], [h, h], [-h, h]].map(([dx, dy]) => underside(mesh, x + dx, y + dy, 0.7)));
+    if (!isFinite(zTip) || zTip < sp.minHeight + sp.taper) continue;
+    out.push({ x, y, zTip: zTip + sp.bite, zCol: Math.min(zTip - sp.taper, zCorner - 0.3) });
+  }
+  return { r, columns: out };
+}
+
+// One support column: a square column, then a taper to the tip
+function columnMesh({ x, y, zTip, zCol }, sp = SUPPORT) {
+  const sq = (w, z) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([dx, dy]) => [x + dx, y + dy, z]);
+  const positions = [...sq(sp.width / 2, 0), ...sq(sp.width / 2, zCol), ...sq(sp.tip / 2, zTip)];
+  const triangles = [[0, 2, 1], [0, 3, 2], [8, 9, 10], [8, 10, 11]];
+  for (const r of [0, 4]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; triangles.push([r + i, r + j, r + j + 4], [r + i, r + j + 4, r + i + 4]); }
+  return { positions, triangles };
+}
+
+export function buildSupports(part, at, rn = RUNNER) {
+  const { r, columns } = partSupports(part);
+  const meshes = [];
+  const feet = columns.map(c => [c.x + at[0], c.y + at[1]]);
+  columns.forEach((c, k) => {
+    meshes.push(columnMesh({ ...c, x: feet[k][0], y: feet[k][1] }));
+    // spoke from the foot towards the peg, with a gate at the peg
+    const g = PEG.r + rn.gateLength, L = r, t = [(feet[k][0] - at[0]) / L, (feet[k][1] - at[1]) / L];
+    const p = s => [at[0] + t[0] * s, at[1] + t[1] * s];
+    if (L - g > 0.3) meshes.push(barMesh(p(g), feet[k], rn.width, rn.height));
+    meshes.push(barMesh(at, p(Math.min(L, g + 0.3)), rn.gateWidth, rn.gateHeight));
+  });
+  // ring joining the feet, when it passes clear of the peg
+  if (columns.length > 1 && r / 2 > PEG.r + rn.width) feet.forEach((f, k) => meshes.push(barMesh(f, feet[(k + 1) % feet.length], rn.width, rn.height)));
+  return { meshes, columns: columns.length };
+}
+
 export function buildRunner(pegs, r = RUNNER) {
   const segDist = (p, a, b) => {
     const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] ** 2 + d[1] ** 2;
@@ -171,8 +237,15 @@ export function buildSet(id, { runner = true } = {}) {
   if (runner && partItems.length > 1) {
     const rn = buildRunner(partItems.map(it => [it.offset[0], it.offset[1]]));
     partItems.forEach(it => { it.group = 'runner'; });
-    items.push({ mesh: rn.mesh, offset: [0, 0, 0], kind: 'runner', group: 'runner' });
-    runnerInfo = { linked: rn.linked, of: partItems.length, bars: rn.edges.length };
+    let columns = 0;
+    const extra = partItems.flatMap(it => {
+      const sup = buildSupports(it.mesh, [it.offset[0], it.offset[1]]);
+      columns += sup.columns;
+      return sup.meshes.map(m => ({ mesh: m, offset: [0, 0, 0] }));
+    });
+    const mesh = mergeMeshes([{ mesh: rn.mesh, offset: [0, 0, 0] }, ...extra], 'runner');
+    items.push({ mesh, offset: [0, 0, 0], kind: 'runner', group: 'runner' });
+    runnerInfo = { linked: rn.linked, of: partItems.length, bars: rn.edges.length, columns };
   }
   return { set, items, runner: runnerInfo, size: [width, height], fits: width <= BED - 2 * MARGIN && height <= BED - 2 * MARGIN };
 }
