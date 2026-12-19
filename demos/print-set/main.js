@@ -1,7 +1,7 @@
 // A print set: every piece of one filament colour, laid out on the P2S bed.
 //   ?set=green|yellow|blue|white|red
 import * as THREE from 'three';
-import { SETS, buildSet, BED } from '../../js/print-sets.js';
+import { SETS, buildSet, exportItems, BED } from '../../js/print-sets.js';
 import { toOBJ, meshStats } from '../../js/printable.js';
 import { setupScene, meshGeometry, download, playButton, barButton, barSep, barSpacer, PLA_DENSITY } from '../../js/demo-common.js';
 
@@ -20,6 +20,9 @@ sel.innerHTML = SETS.map(s => `<option value="${s.id}"${s.id === setId ? ' selec
 bar.appendChild(sel);
 barSep(bar);
 const dlBtn = barButton(bar, 'Download plate OBJ', { active: true });
+barSep(bar);
+let withRunner = params.get('runner') !== 'off';
+const runnerBtn = barButton(bar, 'Runner under the parts', { active: withRunner });
 barSpacer(bar);
 const playBtn = Object.assign(document.createElement('button'), { className: 'play-btn' });
 bar.appendChild(playBtn);
@@ -39,8 +42,8 @@ const MAT = new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleS
 let current = null;
 
 function show() {
-  current = buildSet(setId);
-  const { set, items, size } = current;
+  current = buildSet(setId, { runner: withRunner });
+  const { set, items, size, runner } = current;
   group.children.forEach(o => o.geometry.dispose());
   group.clear();
   MAT.color.setHex(set.color);
@@ -51,13 +54,15 @@ function show() {
     o.position.set(...it.offset);
     group.add(o);
   }
+  const pieces = items.filter(it => it.kind !== 'part' || !runner).length;
   const grams = items.reduce((s, it) => s + meshStats(it.mesh).volume, 0) / 1000 * PLA_DENSITY;
   lblName.textContent = set.name;
-  lblInfo.textContent = `${items.length} pieces · ${size[0].toFixed(0)} × ${size[1].toFixed(0)} mm on the ${BED} × ${BED} mm bed · ≈ ${grams.toFixed(0)} g of PLA`;
+  lblInfo.textContent = `${pieces} pieces${runner ? ` (${runner.of} parts on one runner)` : ''} · ${size[0].toFixed(0)} × ${size[1].toFixed(0)} mm on the ${BED} × ${BED} mm bed · ≈ ${grams.toFixed(0)} g of PLA`;
 }
 
 controls.target.set(0, 0, 10);
 camera.position.set(0, 210, 230);
 sel.addEventListener('change', () => { setId = sel.value; show(); });
-dlBtn.addEventListener('click', () => download(`print-set-${setId}.obj`, toOBJ(current.items.map(it => ({ mesh: it.mesh, offset: it.offset })))));
+runnerBtn.addEventListener('click', () => { withRunner = !withRunner; runnerBtn.classList.toggle('active', withRunner); show(); });
+dlBtn.addEventListener('click', () => download(`print-set-${setId}.obj`, toOBJ(exportItems(current))));
 show();

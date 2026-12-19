@@ -254,7 +254,7 @@ console.log('Holes vs pin sockets: checked');
       for (const p of it.mesh.positions) {
         const x = p[0] + it.offset[0], y = p[1] + it.offset[1], k = `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
         if (!grid.has(k)) grid.set(k, []);
-        grid.get(k).push([x, y, i]);
+        grid.get(k).push([x, y, it.group ?? i]);   // parts on one runner count as one piece
       }
     });
     let near = Infinity;
@@ -265,9 +265,10 @@ console.log('Holes vs pin sockets: checked');
         if (other) for (const a of pts) for (const b of other) if (a[2] !== b[2]) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1]));
       }
     }
-    const ok = r.fits && closed && near >= 1.5;
+    const linked = !r.runner || r.runner.linked === r.runner.of;
+    const ok = r.fits && closed && near >= 1.5 && linked;
     if (!ok) fail = true;
-    console.log(`Print set ${s.id}: ${r.items.length} pieces, ${r.size.map(v => v.toFixed(0)).join(' × ')} mm, closest pieces ${near === Infinity ? '> 4' : near.toFixed(1)} mm, ${ok ? 'ok' : 'FAIL'}`);
+    console.log(`Print set ${s.id}: ${r.items.length} pieces${r.runner ? `, runner ties ${r.runner.linked}/${r.runner.of} parts` : ''}, ${r.size.map(v => v.toFixed(0)).join(' × ')} mm, closest pieces ${near === Infinity ? '> 4' : near.toFixed(1)} mm, ${ok ? 'ok' : 'FAIL'}`);
   }
 }
 // Flat hexagon: closed, every combination

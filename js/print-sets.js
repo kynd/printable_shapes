@@ -4,7 +4,7 @@
 // 256 × 256 mm bed of a Bambu Lab P2S with room to spare.
 import { cairoPentagon, printPlate, transformMesh } from './landscape.js';
 import { buildTerrain, buildWater } from './terrain.js';
-import { buildPart } from './parts.js';
+import { buildPart, PEG } from './parts.js';
 
 export const BED = 256;          // mm, square
 const MARGIN = 10;               // kept clear around the edge of the bed
@@ -56,8 +56,76 @@ const bbox = (positions) => {
   return b;
 };
 
-// Builds a set: { items: [{ mesh, offset, kind }], size: [w, h], fits }
-export function buildSet(id) {
+// Runner: thin bars on the bed that tie the small parts together so they
+// can't be knocked over while printing. The bars join the parts' pegs as a
+// minimum spanning tree (the shortest total length that links them all),
+// skipping any bar that would run through a third peg. Each bar narrows to a
+// small gate where it meets a peg, so it snaps or cuts off cleanly.
+export const RUNNER = { width: 1.2, height: 0.6, gateWidth: 0.6, gateHeight: 0.4, gateLength: 1.0 };
+
+// Axis-aligned-in-its-own-frame box on the bed from point a to point b (2D), closed, outward-facing
+function barMesh(a, b, width, height) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-t[1] * width / 2, t[0] * width / 2];
+  const q = [[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]], [b[0] + n[0], b[1] + n[1]], [a[0] + n[0], a[1] + n[1]]];   // CCW
+  const positions = [...q.map(([x, y]) => [x, y, 0]), ...q.map(([x, y]) => [x, y, height])];
+  const triangles = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7]];
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; triangles.push([i, j, j + 4], [i, j + 4, i + 4]); }
+  return { positions, triangles };
+}
+
+export function buildRunner(pegs, r = RUNNER) {
+  const segDist = (p, a, b) => {
+    const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] ** 2 + d[1] ** 2;
+    const u = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / L2));
+    return Math.hypot(a[0] + d[0] * u - p[0], a[1] + d[1] * u - p[1]);
+  };
+  const clear = (i, j) => pegs.every((p, k) => k === i || k === j || segDist(p, pegs[i], pegs[j]) > PEG.r + r.width);
+  // Prim's algorithm
+  const inTree = [0], edges = [];
+  while (inTree.length < pegs.length) {
+    let best = null;
+    for (const i of inTree) pegs.forEach((p, j) => {
+      if (inTree.includes(j) || !clear(i, j)) return;
+      const d = Math.hypot(p[0] - pegs[i][0], p[1] - pegs[i][1]);
+      if (!best || d < best.d) best = { i, j, d };
+    });
+    if (!best) break;                              // nothing reachable without crossing a peg
+    edges.push([best.i, best.j]); inTree.push(best.j);
+  }
+  const parts = [];
+  const g = PEG.r + r.gateLength;                  // the bar stops this far from each peg's centre
+  for (const [i, j] of edges) {
+    const a = pegs[i], b = pegs[j], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+    const at = (p, s) => [p[0] + t[0] * s, p[1] + t[1] * s];
+    parts.push(barMesh(at(a, g), at(a, L - g), r.width, r.height));
+    parts.push(barMesh(a, at(a, g + 0.3), r.gateWidth, r.gateHeight));          // gates overlap the bar a little
+    parts.push(barMesh(b, at(a, L - g - 0.3), r.gateWidth, r.gateHeight));
+  }
+  return { mesh: mergeMeshes(parts.map(m => ({ mesh: m, offset: [0, 0, 0] })), 'runner'), linked: inTree.length, edges };
+}
+
+export function mergeMeshes(list, id) {
+  const positions = [], triangles = [];
+  for (const { mesh, offset } of list) {
+    const base = positions.length;
+    mesh.positions.forEach(p => positions.push([p[0] + offset[0], p[1] + offset[1], p[2] + offset[2]]));
+    mesh.triangles.forEach(t => triangles.push(t.map(v => v + base)));
+  }
+  return { id, name: id, positions, triangles, flat: true };
+}
+
+// The set's pieces as they go into the OBJ: the small parts and their runner
+// become one object, so the slicer keeps them together.
+export function exportItems(r) {
+  const grouped = r.items.filter(it => it.group);
+  const rest = r.items.filter(it => !it.group).map(it => ({ mesh: it.mesh, offset: it.offset }));
+  if (!grouped.length) return rest;
+  return [...rest, { mesh: mergeMeshes(grouped, `${r.set.id}-parts-on-runner`), offset: [0, 0, 0] }];
+}
+
+// Builds a set: { items: [{ mesh, offset, kind, group? }], size: [w, h], fits }
+//   runner: tie the small parts together on the bed (default on)
+export function buildSet(id, { runner = true } = {}) {
   const set = SETS.find(s => s.id === id);
   const pent = cairoPentagon();
   const blocks = [], loose = [];
@@ -97,5 +165,14 @@ export function buildSet(id) {
   items.forEach(it => { it.offset[0] -= width / 2; it.offset[1] -= height / 2; });
   // names in the OBJ: <set>-<n>-<piece>
   items.forEach((it, i) => { it.mesh = { ...it.mesh, id: `${set.id}-${String(i + 1).padStart(2, '0')}-${it.mesh.id}` }; });
-  return { set, items, size: [width, height], fits: width <= BED - 2 * MARGIN && height <= BED - 2 * MARGIN };
+  // Runner under the parts (each part's peg is at its own origin)
+  let runnerInfo = null;
+  const partItems = items.filter(it => it.kind === 'part');
+  if (runner && partItems.length > 1) {
+    const rn = buildRunner(partItems.map(it => [it.offset[0], it.offset[1]]));
+    partItems.forEach(it => { it.group = 'runner'; });
+    items.push({ mesh: rn.mesh, offset: [0, 0, 0], kind: 'runner', group: 'runner' });
+    runnerInfo = { linked: rn.linked, of: partItems.length, bars: rn.edges.length };
+  }
+  return { set, items, runner: runnerInfo, size: [width, height], fits: width <= BED - 2 * MARGIN && height <= BED - 2 * MARGIN };
 }
