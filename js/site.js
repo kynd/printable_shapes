@@ -27,6 +27,9 @@ const NAV = [
   { label: 'Print Sets', href: 'landscape-blocks/print-sets/', slug: 'landscape-blocks/print-sets',
     subLinks: [{ label: 'Green set', href: '#green' }, { label: 'Green set 2', href: '#green-2' }, { label: 'Yellow set', href: '#yellow' }, { label: 'Blue set', href: '#blue' },
       { label: 'White set', href: '#white' }, { label: 'Red set', href: '#red' }] },
+  { section: 'Triangle Blocks' },
+  { label: 'Base Shape', href: 'triangle-blocks/base-shape/', slug: 'triangle-blocks/base-shape',
+    subLinks: [{ label: 'Triangle pillar', href: '#triangle-pillar' }, { label: 'Tiling', href: '#tiling' }] },
 ];
 
 const root = document.body.dataset.root || '';

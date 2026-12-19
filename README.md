@@ -1,6 +1,6 @@
 # Printable Shapes
 
-3D-printable solids and landscape blocks, previewed in the browser, downloadable as OBJ. Static site, no build step.
+3D-printable solids, landscape blocks and triangle blocks, previewed in the browser, downloadable as OBJ. Static site, no build step.
 
 Live site: https://kynd.github.io/printable_shapes/
 
@@ -27,7 +27,7 @@ Live site: https://kynd.github.io/printable_shapes/
   (also available: round with a flat ceiling, or a 45° cone). Neighbours see a shared side the other way round, so pins meet sockets. Used by default on the print plate and the terrains (`js/pins.js`).
 
 - **Flat hexagon** (`demos/flat-hexagon/`, on the Base Shape page) — a flat regular hexagon, 25 mm sides × 5 mm by default, with the same ⌀2.4 mm alignment pins and sockets.
-- **Landscape Blocks → terrains** (`landscape-blocks/{plane,bowl,waves,rounded-peak,crater-peak,pointed-peak}/`, one shared demo `demos/terrain/?kind=plane|lake|dune|hill|volcano|mountain` — the code keeps the original names) —
+- **Landscape Blocks → terrains** (`landscape-blocks/{plane,bowl,waves,rounded-peak,crater-peak,pointed-peak}/`, one shared demo `demos/terrain/?kind=plane|bowl|waves|rounded-peak|crater-peak|pointed-peak`) —
   terrain tiles on both pentagons that keep the sloped Base Shape's edges exactly (same heights, zero slope across every edge),
   so any terrain tile joins any other. The terrain is added inside, faded in from the edges, and shaped with seeded noise
   (`New shape` draws new noise). All can be hollow underneath, as on the print plate.
@@ -41,6 +41,7 @@ Live site: https://kynd.github.io/printable_shapes/
   - **Pointed Peak** (mountain) — a big low-poly peak: pyramids of flat faces meeting in sharp ridges, ridged noise on the lower slopes, and a curved foot at the edges.
 - **Print Sets** (`landscape-blocks/print-sets/`, demo `demos/print-set/?set=green|green-2|yellow|blue|white|red`) — one plate per filament colour for the 256 × 256 mm P2S bed: green (planes, hills, basins, round and conic trees, grass), green 2 (planes, hills, volcanoes, trees, grass), yellow (planes, hills, dunes, round and conic trees, grass), blue (waves, plain bases and the basins' water inserts), white (planes, waves, mountains, snowy round and conic trees that double as smoke, rocks), red (volcanoes, hills, a dune, a lake, round and conic trees, rocks). Laid out in `js/print-sets.js`.
   - `?example` shows the sockets planted with parts, or the lake filled with water.
+- **Triangle Blocks → Base Shape** (`triangle-blocks/base-shape/`, demos `demos/triangle-block/` and `demos/triangle-tiling/`) — a right isosceles triangle (20 mm legs, 90°/45°/45°) stood up as a 20 mm pillar, with the landscape blocks' pins and sockets on every side; a plate of 8; three edge-to-edge tilings. Built in `js/triangle-blocks.js`.
 - **Options** (`landscape-blocks/options/`, demo `demos/terrain-parts/`) — the parts that plug into the sockets, and examples of them on a plane, a rounded peak and a crater peak: round trees (a big round head on a stem, lumpier towards the bottom), pines (tall and short), grass and rocks
   (small and large) on ⌀2.4 mm × 3.5 mm pegs for the ⌀2.8 mm sockets (the same sizes as the alignment pins and their sockets), printed peg-down; optionally limited to 45° overhangs.
 
@@ -54,6 +55,7 @@ landscape-blocks/<name>/    Landscape Blocks pages (base-shape, plane, bowl, wav
 demos/<name>/              self-contained demo (index.html + main.js), embedded via iframe
 js/polyhedra.js            vertex sets, convex-hull faces, orientation for printing
 js/printable.js            hole carving, plate layout, OBJ export
+js/triangle-blocks.js      triangle blocks: right-triangle pillar, tilings, plate of 8
 js/landscape.js            landscape blocks: base shape, prism extrusion, Cairo tiling patch, sloped top, hollow underside
 js/terrain.js              terrain tiles (plane, lake + water, dune, hill, volcano, mountain) on the sloped base
 js/parts.js                pegged parts for the terrain sockets

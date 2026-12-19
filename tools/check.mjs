@@ -280,4 +280,21 @@ console.log('Holes vs pin sockets: checked');
     console.log(`Flat hexagon ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
   }
 }
+// Triangle blocks: closed at default and extreme settings; plate pieces keep their gap
+{
+  const { buildTriangleBlock, trianglePlate } = await import('../js/triangle-blocks.js');
+  for (const o of [{}, { pins: false }, { leg: 15, height: 5 }, { leg: 40, height: 40 }, { hollow: true }]) {
+    const m = buildTriangleBlock(o), st = meshStats(m);
+    const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0;
+    if (!ok) fail = true;
+    console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
+  }
+  const plate = trianglePlate();
+  const closed = plate.every(m => meshStats(m).badEdges === 0);
+  let near = Infinity;
+  plate.forEach((a, i) => plate.forEach((b, j) => { if (j > i) for (const p of a.positions) for (const q of b.positions) near = Math.min(near, Math.hypot(p[0] - q[0], p[1] - q[1])); }));
+  const ok = plate.length === 8 && closed && near >= 1.5;
+  if (!ok) fail = true;
+  console.log(`Triangle plate: ${plate.length} pieces, closest ${near.toFixed(2)} mm, ${ok ? 'ok' : 'FAIL'}`);
+}
 if (fail) { console.error('Some solids failed checks'); process.exit(1); }
