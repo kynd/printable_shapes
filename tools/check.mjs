@@ -286,7 +286,7 @@ console.log('Holes vs pin sockets: checked');
 {
   const { buildTriangleBlock, blockSetPlate, BLOCKS, triangleTiling, unitPin, TILINGS } = await import('../js/triangle-blocks.js');
   const onLattice = (L) => ([x, y]) => [x, y].every(v => Math.abs((v - L / 4) / (L / 2) - Math.round((v - L / 4) / (L / 2))) < 1e-6);
-  for (const kind of Object.keys(BLOCKS)) for (const o of [{}, { pins: false }, { leg: 12, height: 5 }, { leg: 30, height: 40 }]) {
+  for (const kind of Object.keys(BLOCKS)) for (const o of [{}, { height: 7.5 }, { pins: false }, { leg: 12, height: 4 }, { leg: 30, height: 40 }]) {
     const m = buildTriangleBlock({ kind, ...o }), st = meshStats(m);
     const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0 && m.pins.every(onLattice(m.options.leg));
     if (!ok) fail = true;
@@ -296,8 +296,9 @@ console.log('Holes vs pin sockets: checked');
   if (!tilesOk) fail = true;
   console.log(`Triangle tilings: every pin on the 7.5 mm lattice, ${tilesOk ? 'ok' : 'FAIL'}`);
   const plate = blockSetPlate(), xs = plate.flatMap(m => m.positions.map(p => p[0]));
-  const plateOk = plate.every(m => meshStats(m).badEdges === 0) && Math.max(...xs) - Math.min(...xs) <= 236;
+  const ys = plate.flatMap(m => m.positions.map(p => p[1]));
+  const plateOk = plate.every(m => meshStats(m).badEdges === 0) && Math.max(...xs) - Math.min(...xs) <= 236 && Math.max(...ys) - Math.min(...ys) <= 236;
   if (!plateOk) fail = true;
-  console.log(`Triangle block set plate: ${plate.length} blocks, ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm long, ${plateOk ? 'ok' : 'FAIL'}`);
+  console.log(`Triangle block set plate: ${plate.length} blocks, ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} mm, ${plateOk ? 'ok' : 'FAIL'}`);
 }
 if (fail) { console.error('Some solids failed checks'); process.exit(1); }
