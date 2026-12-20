@@ -25,16 +25,17 @@ export const BLOCKS = {
   unit:          { name: 'Unit',          units: [U([0, 0], [1, 0], [0, 1])] },
   square:        { name: 'Square',        units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
   parallelogram: { name: 'Parallelogram', units: [U([1, 0], [0, 0], [1, 1]), U([1, 1], [2, 1], [1, 0])] },
+  'parallelogram-mirrored': { name: 'Parallelogram, mirrored', units: [U([1, 0], [2, 0], [1, 1]), U([1, 1], [0, 1], [1, 0])] },
   'wide-triangle': { name: 'Wide triangle', units: [U([1, 0], [0, 0], [1, 1]), U([1, 0], [2, 0], [1, 1])] },
   rectangle:     { name: 'Rectangle',     units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0]), U([1, 0], [2, 0], [1, 1]), U([2, 1], [1, 1], [2, 0])] },
   'triangle-2':  { name: 'Triangle 3 × 3', units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0]), U([1, 0], [2, 0], [1, 1]), U([0, 1], [1, 1], [0, 2])] },
   'square-2':    { name: 'Square 3 × 3',  units: [0, 1].flatMap(i => [0, 1].flatMap(j => [U([i, j], [i + 1, j], [i, j + 1]), U([i + 1, j + 1], [i, j + 1], [i + 1, j])])) },
   // Peaked tops: each unit rises from its long side (height 0) to a point
   // over its right angle (full height). The units' right angles meet, so the
-  // slopes join without a step: a corner wedge, a half pyramid, a pyramid.
+  // slopes join without a step: a corner wedge, a half pyramid. (Two half
+  // pyramids back to back make the four-unit pyramid, so it has no block.)
   'peak-unit':     { name: 'Peak unit', top: 'peak', units: [U([0, 0], [1, 0], [0, 1])] },
   'peak-triangle': { name: 'Peak triangle', top: 'peak', units: [U([1, 0], [0, 0], [1, 1]), U([1, 0], [2, 0], [1, 1])] },
-  'peak-square':   { name: 'Peak square', top: 'peak', units: [U([1, 1], [1, 0], [2, 1]), U([1, 1], [2, 1], [1, 2]), U([1, 1], [1, 2], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
   // More roofs on the two-unit square: a pyramid (four faces up to a point
   // over the middle) and a slope (one face, from one side up to the other)
   'pyramid-square': { name: 'Pyramid square', top: 'pyramid', units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
@@ -212,7 +213,7 @@ export function triangleTiling(kind, leg, range) {
 // their sides; rows run back to front, so the short ones stand in front).
 // `type`: one type's blocks (BLOCK_TYPES), at full height then half (a single
 // kind: tall then short, side by side).
-export function blockSetPlate({ rows, type, upright = false, gap = 5, ...opts } = {}) {
+export function blockSetPlate({ rows, type, upright = false, gap = 5, maxWidth = PRINT_SET.maxWidth, ...opts } = {}) {
   const H = opts.height ?? TRI_DEFAULTS.height;
   const tk = type && BLOCK_TYPES[type].kinds;
   if (type) rows = tk.length > 1 ? [[tk, H], [tk, H / 2]] : [[[...tk, ...tk], null]];
@@ -228,6 +229,8 @@ export function blockSetPlate({ rows, type, upright = false, gap = 5, ...opts } 
       const h = height ?? (i < kinds.length / 2 ? H : H / 2);
       const b = buildTriangleBlock({ ...opts, kind, height: h }), m = upright ? b : layOnSide(b);
       const xs = m.positions.map(p => p[0]), ys = m.positions.map(p => p[1]);
+      // on the plate, a row too long for the bed carries on in a new row
+      if (!upright && x > 0 && x + Math.max(...xs) - Math.min(...xs) > maxWidth) { y += rowH + gap; x = 0; rowH = 0; }
       out.push(transformMesh(m, [1, 0, x - Math.min(...xs), y - Math.min(...ys)], m.id));
       x += Math.max(...xs) - Math.min(...xs) + gap;
       rowH = Math.max(rowH, Math.max(...ys) - Math.min(...ys));
