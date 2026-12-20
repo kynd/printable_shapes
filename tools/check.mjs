@@ -351,10 +351,11 @@ console.log('Holes vs pin sockets: checked');
 // tiles turned at random share their sides exactly; the clearance sets the walls in by it
 {
   const { buildWavyBlock, wavyOutline, wavyTiling, WAVY_DEFAULTS } = await import('../js/wavy-blocks.js');
-  for (const o of [{}, { amplitude: 0 }, { side: 12, amplitude: 5, height: 2 }, { side: 40, amplitude: 5, height: 30 }]) {
+  for (const o of [{}, { amplitude: 0, topWave: 0 }, { side: 12, amplitude: 5, height: 2, topWave: 5 }, { side: 40, amplitude: 5, height: 30 }]) {
     const m = buildWavyBlock(o), st = meshStats(m), out = wavyOutline(m.options);
     const star = out.every((a, i) => { const b = out[(i + 1) % out.length]; return a[0] * b[1] - a[1] * b[0] > 0; });
-    const ok = st.badEdges === 0 && st.volume > 0 && star;
+    const { side, height, topWave } = m.options, area = Math.abs(out.reduce((a, p, i) => { const q = out[(i + 1) % out.length]; return a + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2;
+    const ok = st.badEdges === 0 && st.volume > 0 && star && Math.abs(st.volume - area * height) < 0.01 * area * height;   // as thick as its height everywhere
     if (!ok) fail = true;
     console.log(`Wavy block ${m.id} (wave ${m.options.amplitude} mm): ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
   }

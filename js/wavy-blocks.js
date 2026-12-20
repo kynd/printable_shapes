@@ -2,12 +2,17 @@
 // of a sine wave, all four the same and running the same way round the tile.
 // A full sine period is point-symmetric about its middle, so every side fits
 // every other side: tiles fit in a square grid whichever way each one is
-// turned. Plain slab: flat top and bottom, straight walls, no pins.
+// turned. No pins.
+//
+// The top and bottom carry a 1D cosine wave across the tile (`topWave`), the
+// same on both, so the block is `height` thick everywhere and blocks stack.
+// Its crest runs through the middle and its troughs along two opposite
+// sides, so tiles side by side (or turned half round) continue it.
 //
 // The corners stay square (each side leaves and enters a corner at the same
 // slope). `clearance` moves every wall in along its normal, so neighbours
 // printed separately slide together.
-export const WAVY_DEFAULTS = { side: 20, amplitude: 2.5, height: 10, clearance: 0.1, samples: 48 };
+export const WAVY_DEFAULTS = { side: 20, amplitude: 2.5, height: 20, topWave: 2.5, clearance: 0.1, samples: 48, rings: 8 };
 // Deepest wave, as a share of the side: deeper, the corners pinch thin (and the
 // outline stops being star-shaped from the centre, which the caps rely on)
 export const MAX_WAVE = 0.15;
@@ -37,21 +42,40 @@ export function wavyOutline({ side = WAVY_DEFAULTS.side, amplitude = WAVY_DEFAUL
   return pts;
 }
 
-// One wavy block: { id, positions, triangles, options }
+// The top and bottom wave's height at x (0 at the troughs, 2 × topWave at the crest)
+export function topWaveAt(x, { side = WAVY_DEFAULTS.side, topWave = WAVY_DEFAULTS.topWave } = {}) {
+  return topWave * (1 + Math.cos(2 * Math.PI * x / side));
+}
+
+// One wavy block: { id, positions, triangles, options }. Vertices: the outline
+// at the bottom (0..N-1) and top (N..2N-1), then each cap's inner rings
+// (shrunk towards the centre; the outline is star-shaped) and its centre.
 export function buildWavyBlock(opts = {}) {
-  const o = { ...WAVY_DEFAULTS, ...opts }, H = o.height;
+  const o = { ...WAVY_DEFAULTS, ...opts }, H = o.height, R = Math.max(1, o.rings);
   o.amplitude = Math.min(o.amplitude, MAX_WAVE * o.side);
-  const outline = wavyOutline(o), N = outline.length;
-  const positions = [...outline.map(([x, y]) => [x, y, 0]), ...outline.map(([x, y]) => [x, y, H]), [0, 0, 0], [0, 0, H]];
-  const cb = 2 * N, ct = 2 * N + 1, triangles = [];
-  for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N;
-    triangles.push([i, j, j + N], [i, j + N, i + N]);   // wall (outline is counter-clockwise: faces out)
-    triangles.push([cb, j, i]);                          // bottom, facing down (the outline is star-shaped from the centre)
-    triangles.push([ct, i + N, j + N]);                  // top, facing up
+  const outline = wavyOutline(o), N = outline.length, z = (x) => topWaveAt(x, o);
+  const positions = [...outline.map(([x, y]) => [x, y, z(x)]), ...outline.map(([x, y]) => [x, y, z(x) + H])];
+  const triangles = [];
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; triangles.push([i, j, j + N], [i, j + N, i + N]); }   // walls, facing out
+  for (const top of [false, true]) {
+    const ring = [Array.from({ length: N }, (_, i) => i + (top ? N : 0))];
+    for (let k = 1; k < R; k++) {
+      const f = 1 - k / R, start = positions.length;
+      outline.forEach(([x, y]) => positions.push([x * f, y * f, z(x * f) + (top ? H : 0)]));
+      ring.push(Array.from({ length: N }, (_, i) => start + i));
+    }
+    const c = positions.length;
+    positions.push([0, 0, z(0) + (top ? H : 0)]);
+    const tri = (a, b, d) => triangles.push(top ? [a, b, d] : [a, d, b]);
+    for (let k = 0; k < R; k++) for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N, a = ring[k][i], b = ring[k][j];
+      if (k === R - 1) { tri(a, b, c); continue; }
+      const a2 = ring[k + 1][i], b2 = ring[k + 1][j];
+      tri(a, b, b2); tri(a, b2, a2);
+    }
   }
-  const id = `wavy-block-${o.side}mm-${o.height}mm`;
-  return { id, name: id, positions, triangles, flat: true, options: o };
+  const id = `wavy-block-${o.side}mm-${o.height}mm${o.topWave ? `-wave${o.topWave}` : ''}`;
+  return { id, name: id, positions, triangles, wallVerts: 2 * N, options: o };
 }
 
 // Tiles of a square grid: { x, y, turn } (turn: quarter turns), the outline
