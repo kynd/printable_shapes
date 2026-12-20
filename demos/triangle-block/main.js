@@ -8,7 +8,7 @@ import { toOBJ, meshStats } from '../../js/printable.js';
 import { setupScene, meshGeometry, download, playButton, barButton, barSep, barSpacer, sliders, PLA_DENSITY } from '../../js/demo-common.js';
 
 const params = new URLSearchParams(location.search);
-let shape = BLOCKS[params.get('shape')] || ['all', 'set'].includes(params.get('shape')) ? params.get('shape') : 'unit';
+let shape = BLOCKS[params.get('shape')] || ['all', 'set', 'set-both'].includes(params.get('shape')) ? params.get('shape') : 'unit';
 const canvas = document.getElementById('canvas');
 const bar = document.getElementById('bar');
 const lblName = document.getElementById('lbl-name');
@@ -18,7 +18,7 @@ const { camera, controls, zUp } = setupScene(canvas);
 const opts = { ...TRI_DEFAULTS };
 const sel = Object.assign(document.createElement('select'), { className: 'bar-select' });
 sel.setAttribute('aria-label', 'Block');
-sel.innerHTML = [...Object.entries(BLOCKS).map(([k, b]) => [k, `${b.name} (${b.units.length})`]), ['all', 'All blocks'], ['set', 'Print set']]
+sel.innerHTML = [...Object.entries(BLOCKS).map(([k, b]) => [k, `${b.name} (${b.units.length})`]), ['all', 'All blocks'], ['set', 'Print set'], ['set-both', 'Print set, both heights']]
   .map(([k, n]) => `<option value="${k}"${k === shape ? ' selected' : ''}>${n}</option>`).join('');
 bar.appendChild(sel);
 barSep(bar);
@@ -44,9 +44,9 @@ let objs = [], meshes = [], centre = [0, 0];
 
 function rebuild() {
   objs.forEach(o => { o.geometry.dispose(); holder.remove(o); });
-  const all = shape === 'all' || shape === 'set';
+  const set = shape === 'set' || shape === 'set-both', all = shape === 'all' || set;
   const half = halfBtn.classList.contains('active'), h = half ? opts.height / 2 : opts.height;
-  meshes = shape === 'set' ? blockPrintSet({ ...opts, half }) : all ? blockSetPlate(opts) : [buildTriangleBlock({ ...opts, height: h, kind: shape })];
+  meshes = set ? blockPrintSet({ ...opts, half, both: shape === 'set-both' }) : all ? blockSetPlate(opts) : [buildTriangleBlock({ ...opts, height: h, kind: shape })];
   const n = !all && stackBtn.classList.contains('active') ? 3 : 1;
   objs = [];
   for (const m of meshes) {
@@ -62,11 +62,11 @@ function rebuild() {
   centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const grams = meshes.reduce((s, m) => s + meshStats(m).volume, 0) / 1000 * PLA_DENSITY;
   const units = meshes.reduce((s, m) => s + BLOCKS[m.options.kind].units.length, 0);
-  lblName.textContent = shape === 'set' ? `Print set, ${half ? 'half' : 'full'} height` : all ? 'All blocks' : BLOCKS[shape].name;
+  lblName.textContent = shape === 'set-both' ? 'Print set, both heights' : shape === 'set' ? `Print set, ${half ? 'half' : 'full'} height` : all ? 'All blocks' : BLOCKS[shape].name;
   const peak = !all && BLOCKS[shape].top === 'peak';
   const pinText = !opts.ridges ? '' : peak ? ` · recesses underneath, on a ${meshes[0].plinth.toFixed(1)} mm plinth` : ` · 30° pyramid ridges, ${opts.leg / RIDGES.cells} mm`;
-  lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
-  frame(shape === 'set' ? 2.2 : all ? 3.2 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
+  lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' || shape === 'set-both' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
+  frame(shape === 'set-both' ? 2.8 : shape === 'set' ? 2.2 : all ? 3.2 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
   applyFlip();
 }
 function frame(d, h) {
@@ -77,7 +77,7 @@ function frame(d, h) {
 function applyFlip() {
   const f = flipBtn.classList.contains('active');
   holder.rotation.x = f ? Math.PI : 0;
-  holder.position.z = f ? (halfBtn.classList.contains('active') && shape !== 'all' ? opts.height / 2 : opts.height) : 0;
+  holder.position.z = f ? (halfBtn.classList.contains('active') && !['all', 'set', 'set-both'].includes(shape) ? opts.height / 2 : opts.height) : 0;
   holder.position.x = -centre[0];
   holder.position.y = f ? centre[1] : -centre[1];
 }
@@ -87,7 +87,7 @@ pinsBtn.addEventListener('click', () => { opts.ridges = !opts.ridges; pinsBtn.cl
 flipBtn.addEventListener('click', () => { flipBtn.classList.toggle('active'); applyFlip(); });
 stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
 halfBtn.addEventListener('click', () => { halfBtn.classList.toggle('active'); rebuild(); });
-dlBtn.addEventListener('click', () => download(['all', 'set'].includes(shape) ? `triangle-blocks-${shape === 'set' ? 'print-set' : 'all'}-${opts.leg}mm-${shape === 'set' && halfBtn.classList.contains('active') ? opts.height / 2 : opts.height}mm.obj` : `${meshes[0].id}.obj`,
+dlBtn.addEventListener('click', () => download(['all', 'set', 'set-both'].includes(shape) ? `triangle-blocks-${shape === 'set-both' ? 'print-set-both' : shape === 'set' ? 'print-set' : 'all'}-${opts.leg}mm-${shape === 'set' && halfBtn.classList.contains('active') ? opts.height / 2 : opts.height}mm.obj` : `${meshes[0].id}.obj`,
   toOBJ(meshes.map(m => ({ mesh: m.onSide ? m : layOnSide(m) })))));   // single blocks download laid on a side wall, as the plates
 if (params.has('half')) { halfBtn.classList.add('active'); }
 rebuild();

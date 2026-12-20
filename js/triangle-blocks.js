@@ -215,7 +215,8 @@ export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
 
 // Print set: 4 / (units in the block) of each block, at least one (so 4 units,
 // 2 two-unit blocks, one of each bigger block), all at one height, packed
-// tightly for one plate. Two plates: full height, and half height (`half`).
+// tightly for one plate. Plates: full height, half height (`half`), or both
+// heights together (`both`).
 export const PRINT_SET = { per: 4, gap: 4, maxWidth: 236 };
 export const printSetCount = (kind, per = PRINT_SET.per) => Math.max(1, Math.round(per / BLOCKS[kind].units.length));
 
@@ -251,10 +252,10 @@ function bestCluster(m, gap) {
   return best;
 }
 
-export function blockPrintSet({ half = false, per = PRINT_SET.per, gap = PRINT_SET.gap, maxWidth = PRINT_SET.maxWidth, ...opts } = {}) {
+export function blockPrintSet({ half = false, both = false, per = PRINT_SET.per, gap = PRINT_SET.gap, maxWidth = PRINT_SET.maxWidth, ...opts } = {}) {
   const H = opts.height ?? TRI_DEFAULTS.height;
   const clusters = [];
-  for (const height of [half ? H / 2 : H]) for (const kind of Object.keys(BLOCKS)) {
+  for (const height of both ? [H, H / 2] : [half ? H / 2 : H]) for (const kind of Object.keys(BLOCKS)) {
     const m = layOnSide(buildTriangleBlock({ ...opts, kind, height }));
     let n = printSetCount(kind, per);
     const pair = bestCluster(m, gap);
