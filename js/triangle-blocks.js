@@ -3,20 +3,20 @@
 // Bigger blocks are made of whole units, laid on the 15 mm grid that the units
 // tile: a square of two, a triangle of four with 30 mm legs, and so on.
 //
-// Instead of pins, the blocks carry ridges: picture a grid square with 3 × 3
+// Instead of pins, the blocks carry ridges: picture a grid square with 2 × 2
 // square pyramids on top (faces 30° from the horizontal) and the same shape
 // cut into its bottom, then cut along its diagonal into two units. The
 // pyramids' bases fill every grid square, so the relief runs on across every
 // block; a diagonal cut runs along the pyramids' hips. Blocks of any shape
-// stack, nested, in line on a 5 mm lattice. The ridges only line blocks up;
+// stack, nested, in line on a 7.5 mm lattice. The ridges only line blocks up;
 // they don't hold.
 import { transformMesh } from './landscape.js';
 
 export const TRI_DEFAULTS = { leg: 15, height: 15, ridges: true };
-// Ridges: 3 × 3 pyramids per grid square (5 mm at 15 mm legs), faces 30° from
+// Ridges: 2 × 2 pyramids per grid square (7.5 mm at 15 mm legs), faces 30° from
 // the horizontal; the recesses underneath are `clearance` deeper at the tip.
 // A peaked block stands on a plinth `minWall` thicker than the recesses.
-export const RIDGES = { cells: 3, slope: 30, clearance: 0.3, minWall: 1 };
+export const RIDGES = { cells: 2, slope: 30, clearance: 0.3, minWall: 1 };
 
 // Blocks, in grid units (1 = one leg). Each unit is [R, P, Q]: the right-angle
 // corner, then the two other corners. Every outline is convex, CCW.
