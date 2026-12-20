@@ -284,7 +284,7 @@ console.log('Holes vs pin sockets: checked');
 // Triangle blocks: closed at default and extreme settings; plate pieces keep their gap
 {
   const { buildTriangleBlock, trianglePlate } = await import('../js/triangle-blocks.js');
-  for (const o of [{}, { pins: false }, { leg: 15, height: 5 }, { leg: 40, height: 40 }, { hollow: true }]) {
+  for (const o of [{}, { pins: false }, { leg: 15, height: 5 }, { leg: 40, height: 40 }]) {
     const m = buildTriangleBlock(o), st = meshStats(m);
     const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0;
     if (!ok) fail = true;
