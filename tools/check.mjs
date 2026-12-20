@@ -300,9 +300,10 @@ console.log('Holes vs pin sockets: checked');
   const plateOk = plate.every(m => meshStats(m).badEdges === 0) && Math.max(...xs) - Math.min(...xs) <= 236 && Math.max(...ys) - Math.min(...ys) <= 236;
   if (!plateOk) fail = true;
   console.log(`Triangle block set plate: ${plate.length} blocks, ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} × ${(Math.max(...ys) - Math.min(...ys)).toFixed(0)} mm, ${plateOk ? 'ok' : 'FAIL'}`);
-  // Print set: 4 / units of each block (at least one), both heights; footprints at least the gap apart
+  // Print set: 4 / units of each block (at least one), one plate per height; footprints at least the gap apart
   const { blockPrintSet, printSetCount, PRINT_SET } = await import('../js/triangle-blocks.js');
-  const set = blockPrintSet(), want = 2 * Object.keys(BLOCKS).reduce((n, k) => n + printSetCount(k), 0);
+  for (const half of [false, true]) {
+  const set = blockPrintSet({ half }), want = Object.keys(BLOCKS).reduce((n, k) => n + printSetCount(k), 0);
   const hullOf = (m) => {
     const pts = m.positions.map(p => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -320,6 +321,7 @@ console.log('Holes vs pin sockets: checked');
   const sw = Math.max(...sx) - Math.min(...sx), sh = Math.max(...sy) - Math.min(...sy);
   const setOk = set.length === want && set.every(m => meshStats(m).badEdges === 0) && nearest >= PRINT_SET.gap - 1e-6 && sw <= 236 && sh <= 236;
   if (!setOk) fail = true;
-  console.log(`Triangle block print set: ${set.length} blocks, ${sw.toFixed(0)} × ${sh.toFixed(0)} mm, closest ${nearest.toFixed(1)} mm apart, ${setOk ? 'ok' : 'FAIL'}`);
+  console.log(`Triangle block print set, ${half ? 'half' : 'full'} height: ${set.length} blocks, ${sw.toFixed(0)} × ${sh.toFixed(0)} mm, closest ${nearest.toFixed(1)} mm apart, ${setOk ? 'ok' : 'FAIL'}`);
+  }
 }
 if (fail) { console.error('Some solids failed checks'); process.exit(1); }

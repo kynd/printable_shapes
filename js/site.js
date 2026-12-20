@@ -33,7 +33,7 @@ const NAV = [
   { label: 'Blocks', href: 'triangle-blocks/blocks/', slug: 'triangle-blocks/blocks',
     subLinks: [{ label: 'All blocks', href: '#all' }, { label: 'Peaked blocks', href: '#peaked' }] },
   { label: 'Print Set', href: 'triangle-blocks/print-set/', slug: 'triangle-blocks/print-set',
-    subLinks: [{ label: 'Print set', href: '#print-set' }] },
+    subLinks: [{ label: 'Full height', href: '#full-height' }, { label: 'Half height', href: '#half-height' }] },
 ];
 
 const root = document.body.dataset.root || '';

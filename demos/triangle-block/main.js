@@ -1,7 +1,7 @@
 // Triangle blocks: the 15 mm unit (a right isosceles triangle stood up as a
 // pillar) and blocks made of whole units, with one dome pin per unit on top
 // and a matching dimple underneath; peaked blocks have the dimples only.
-//   ?shape=<kind>|all|set   which block (all: one of each; set: the print set, 4 / units of each, packed)
+//   ?shape=<kind>|all|set   which block (all: one of each; set: the print set, 4 / units of each, packed; with ?half, the half-height plate)
 import * as THREE from 'three';
 import { buildTriangleBlock, blockSetPlate, blockPrintSet, BLOCKS, TRI_DEFAULTS } from '../../js/triangle-blocks.js';
 import { toOBJ, meshStats } from '../../js/printable.js';
@@ -46,7 +46,7 @@ function rebuild() {
   objs.forEach(o => { o.geometry.dispose(); holder.remove(o); });
   const all = shape === 'all' || shape === 'set';
   const half = halfBtn.classList.contains('active'), h = half ? opts.height / 2 : opts.height;
-  meshes = shape === 'set' ? blockPrintSet(opts) : all ? blockSetPlate(opts) : [buildTriangleBlock({ ...opts, height: h, kind: shape })];
+  meshes = shape === 'set' ? blockPrintSet({ ...opts, half }) : all ? blockSetPlate(opts) : [buildTriangleBlock({ ...opts, height: h, kind: shape })];
   const n = !all && stackBtn.classList.contains('active') ? 3 : 1;
   objs = [];
   for (const m of meshes) {
@@ -62,11 +62,11 @@ function rebuild() {
   centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const grams = meshes.reduce((s, m) => s + meshStats(m).volume, 0) / 1000 * PLA_DENSITY;
   const units = meshes.reduce((s, m) => s + BLOCKS[m.options.kind].units.length, 0);
-  lblName.textContent = shape === 'set' ? 'Print set' : all ? 'All blocks' : BLOCKS[shape].name;
+  lblName.textContent = shape === 'set' ? `Print set, ${half ? 'half' : 'full'} height` : all ? 'All blocks' : BLOCKS[shape].name;
   const peak = !all && BLOCKS[shape].top === 'peak';
   const pinText = !opts.pins ? '' : peak ? (meshes[0].dimples ? ` · ${units} dimple${units > 1 ? 's' : ''} underneath` : ' · too low for dimples') : all ? ' · dome pins ⌀3 mm' : ` · ${units} dome pin${units > 1 ? 's' : ''} ⌀3 mm`;
-  lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${all ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
-  frame(shape === 'set' ? 2.7 : all ? 2.8 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
+  lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
+  frame(shape === 'set' ? 2.0 : all ? 2.8 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
   applyFlip();
 }
 function frame(d, h) {
@@ -77,7 +77,7 @@ function frame(d, h) {
 function applyFlip() {
   const f = flipBtn.classList.contains('active');
   holder.rotation.x = f ? Math.PI : 0;
-  holder.position.z = f ? (halfBtn.classList.contains('active') && !['all', 'set'].includes(shape) ? opts.height / 2 : opts.height) : 0;
+  holder.position.z = f ? (halfBtn.classList.contains('active') && shape !== 'all' ? opts.height / 2 : opts.height) : 0;
   holder.position.x = -centre[0];
   holder.position.y = f ? centre[1] : -centre[1];
 }
@@ -87,7 +87,7 @@ pinsBtn.addEventListener('click', () => { opts.pins = !opts.pins; pinsBtn.classL
 flipBtn.addEventListener('click', () => { flipBtn.classList.toggle('active'); applyFlip(); });
 stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
 halfBtn.addEventListener('click', () => { halfBtn.classList.toggle('active'); rebuild(); });
-dlBtn.addEventListener('click', () => download(['all', 'set'].includes(shape) ? `triangle-blocks-${shape === 'set' ? 'print-set' : 'all'}-${opts.leg}mm-${opts.height}mm.obj` : `${meshes[0].id}.obj`,
+dlBtn.addEventListener('click', () => download(['all', 'set'].includes(shape) ? `triangle-blocks-${shape === 'set' ? 'print-set' : 'all'}-${opts.leg}mm-${shape === 'set' && halfBtn.classList.contains('active') ? opts.height / 2 : opts.height}mm.obj` : `${meshes[0].id}.obj`,
   toOBJ(meshes.map(m => ({ mesh: m })))));
 if (params.has('half')) { halfBtn.classList.add('active'); }
 rebuild();
