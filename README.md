@@ -43,6 +43,7 @@ Live site: https://kynd.github.io/printable_shapes/
   - `?example` shows the sockets planted with parts, or the lake filled with water.
 - **Triangle Blocks → Base Shape** (`triangle-blocks/base-shape/`, demos `demos/triangle-block/` and `demos/triangle-tiling/`) — the unit: a right isosceles triangle with 15 mm legs, stood up as a 15 mm pillar, with one ⌀3 mm dome pin on top a quarter leg from the right angle and a matching dimple underneath (alignment only); three tilings of the 15 mm grid, every pin on one 7.5 mm lattice.
 - **Triangle Blocks → Blocks** (`triangle-blocks/blocks/`, demo `demos/triangle-block/?shape=…|all`) — blocks of whole units, one pin per unit: unit, square, parallelogram, wide triangle, rectangle, 3 × 3 triangle, 3 × 3 square, each at full and half height; and peaked blocks (each unit rising to a point over its right angle, dimples underneath only): peak unit, peak triangle (a half pyramid), peak square (a pyramid). Built in `js/triangle-blocks.js`.
+- **Triangle Blocks → Print Set** (`triangle-blocks/print-set/`, demo `demos/triangle-block/?shape=set`) — one plate: 4 ÷ units of each block (at least one), at full and half height, 40 blocks packed about 133 × 139 mm (same-block pairs nested, 45° turns, 4 mm apart).
 - **Options** (`landscape-blocks/options/`, demo `demos/terrain-parts/`) — the parts that plug into the sockets, and examples of them on a plane, a rounded peak and a crater peak: round trees (a big round head on a stem, lumpier towards the bottom), pines (tall and short), grass and rocks
   (small and large) on ⌀2.4 mm × 3.5 mm pegs for the ⌀2.8 mm sockets (the same sizes as the alignment pins and their sockets), printed peg-down; optionally limited to 45° overhangs.
 
@@ -56,7 +57,7 @@ landscape-blocks/<name>/    Landscape Blocks pages (base-shape, plane, bowl, wav
 demos/<name>/              self-contained demo (index.html + main.js), embedded via iframe
 js/polyhedra.js            vertex sets, convex-hull faces, orientation for printing
 js/printable.js            hole carving, plate layout, OBJ export
-js/triangle-blocks.js      triangle blocks: the unit, blocks made of units, pins, tilings, set plate
+js/triangle-blocks.js      triangle blocks: the unit, blocks made of units, pins, tilings, set plate, print set
 js/landscape.js            landscape blocks: base shape, prism extrusion, Cairo tiling patch, sloped top, hollow underside
 js/terrain.js              terrain tiles (plane, lake + water, dune, hill, volcano, mountain) on the sloped base
 js/parts.js                pegged parts for the terrain sockets

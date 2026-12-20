@@ -264,3 +264,87 @@ export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
   }
   return out;
 }
+
+// Print set: 4 / (units in the block) of each block, at least one (so 4 units,
+// 2 two-unit blocks, one of each bigger block), at full and at half height,
+// packed tightly for one plate.
+export const PRINT_SET = { per: 4, gap: 4, maxWidth: 236 };
+export const printSetCount = (kind, per = PRINT_SET.per) => Math.max(1, Math.round(per / BLOCKS[kind].units.length));
+
+const turn = (m, a) => transformMesh(m, [Math.cos(a), Math.sin(a), 0, 0]);
+const box = (pts) => {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+const area = b => (b[2] - b[0]) * (b[3] - b[1]);
+
+// The best way to lay one kind down: one block, or two nested (the second
+// turned 180° against one side of the first, `gap` apart), each turned in
+// 45° steps to the smallest box per block
+function bestCluster(m, gap) {
+  let best = null;
+  const consider = (meshes, per) => {
+    for (let k = 0; k < 8; k++) {
+      const t = meshes.map(x => turn(x, k * Math.PI / 4));
+      const b = box(t.flatMap(x => x.positions));
+      const w = b[2] - b[0], h = b[3] - b[1];
+      const score = area(b) / per;
+      if (!best || score < best.score - 1e-6) best = { score, meshes: t, per, w, h };
+    }
+  };
+  consider([m], 1);
+  const H = hull(m.positions.map(p => [p[0], p[1]]));
+  H.forEach((a, i) => {
+    const b = H[(i + 1) % H.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];     // outward (hull is counter-clockwise)
+    const M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    consider([m, transformMesh(m, [-1, 0, 2 * M[0] + n[0] * gap, 2 * M[1] + n[1] * gap])], 2);
+  });
+  return best;
+}
+
+export function blockPrintSet({ per = PRINT_SET.per, gap = PRINT_SET.gap, maxWidth = PRINT_SET.maxWidth, ...opts } = {}) {
+  const H = opts.height ?? TRI_DEFAULTS.height;
+  const clusters = [];
+  for (const height of [H, H / 2]) for (const kind of Object.keys(BLOCKS)) {
+    const m = buildTriangleBlock({ ...opts, kind, height });
+    let n = printSetCount(kind, per);
+    const pair = bestCluster(m, gap);
+    // singles: the best one-block layout
+    let one = null;
+    for (let k = 0; k < 8; k++) {
+      const t = turn(m, k * Math.PI / 4), b = box(t.positions);
+      if (!one || area(b) < one.w * one.h - 1e-6) one = { meshes: [t], per: 1, w: b[2] - b[0], h: b[3] - b[1] };
+    }
+    while (n >= 2 && pair.per === 2) { clusters.push(pair); n -= 2; }
+    while (n-- > 0) clusters.push(one);
+  }
+  // shelves: tallest first; try shelf widths for the squarest plate that fits
+  const shelf = (W) => {
+    const sorted = clusters.map(c => (c.w < c.h ? { ...c, rot: true, w: c.h, h: c.w } : { ...c, rot: false }))
+      .sort((a, b) => b.h - a.h || b.w - a.w);
+    const placed = [];
+    let x = 0, y = 0, rowH = 0, width = 0;
+    for (const c of sorted) {
+      if (x > 0 && x + c.w > W) { x = 0; y += rowH + gap; rowH = 0; }
+      placed.push({ c, x, y });
+      x += c.w + gap; rowH = Math.max(rowH, c.h); width = Math.max(width, x - gap);
+    }
+    return { placed, width, height: y + rowH };
+  };
+  let best = null;
+  for (let W = 80; W <= maxWidth; W += 2) {
+    const s = shelf(W);
+    if (s.height > maxWidth) continue;
+    const score = Math.max(s.width, s.height);
+    if (!best || score < best.score) best = { ...s, score };
+  }
+  const out = [];
+  let i = 0;
+  for (const { c, x, y } of best.placed) {
+    const ms = c.rot ? c.meshes.map(m => turn(m, Math.PI / 2)) : c.meshes;
+    const b = box(ms.flatMap(m => m.positions));
+    for (const m of ms) out.push(transformMesh(m, [1, 0, x - b[0], y - b[1]], `${String(++i).padStart(2, '0')}-${m.id}`));
+  }
+  return out;
+}

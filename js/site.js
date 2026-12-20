@@ -32,6 +32,8 @@ const NAV = [
     subLinks: [{ label: 'Unit', href: '#unit' }, { label: 'Tiling', href: '#tiling' }] },
   { label: 'Blocks', href: 'triangle-blocks/blocks/', slug: 'triangle-blocks/blocks',
     subLinks: [{ label: 'All blocks', href: '#all' }, { label: 'Peaked blocks', href: '#peaked' }] },
+  { label: 'Print Set', href: 'triangle-blocks/print-set/', slug: 'triangle-blocks/print-set',
+    subLinks: [{ label: 'Print set', href: '#print-set' }] },
 ];
 
 const root = document.body.dataset.root || '';
