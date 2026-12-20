@@ -281,28 +281,23 @@ console.log('Holes vs pin sockets: checked');
     console.log(`Flat hexagon ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
   }
 }
-// Triangle blocks: closed at default and extreme settings; plate pieces keep their gap
+// Triangle blocks: every shape closed at default and extreme settings; every
+// pin (blocks and tilings) on the quarter-leg lattice; the set plate fits the bed
 {
-  const { buildTriangleBlock, trianglePlate } = await import('../js/triangle-blocks.js');
-  for (const o of [{}, { pins: false }, { leg: 15, height: 5 }, { leg: 40, height: 40 }]) {
-    const m = buildTriangleBlock(o), st = meshStats(m);
-    const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0;
+  const { buildTriangleBlock, blockSetPlate, BLOCKS, triangleTiling, unitPin, TILINGS } = await import('../js/triangle-blocks.js');
+  const onLattice = (L) => ([x, y]) => [x, y].every(v => Math.abs((v - L / 4) / (L / 2) - Math.round((v - L / 4) / (L / 2))) < 1e-6);
+  for (const kind of Object.keys(BLOCKS)) for (const o of [{}, { pins: false }, { leg: 12, height: 5 }, { leg: 30, height: 40 }]) {
+    const m = buildTriangleBlock({ kind, ...o }), st = meshStats(m);
+    const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0 && m.pins.every(onLattice(m.options.leg));
     if (!ok) fail = true;
-    console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
+    if (!ok || !Object.keys(o).length) console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${m.pins.length} pins, ${ok ? 'ok' : 'FAIL'}`);
   }
-  // Pins fall on the same points in every tiling
-  const { triangleTiling, tilePins, TILINGS } = await import('../js/triangle-blocks.js');
-  const key = ([x, y]) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
-  const sets = Object.keys(TILINGS).map(k => new Set(triangleTiling(k, 20, 60).flatMap(t => tilePins(t, 20)).filter(([x, y]) => Math.abs(x) < 50 && Math.abs(y) < 50).map(key)));
-  const same = sets.every(s => s.size === sets[0].size && [...s].every(p => sets[0].has(p)));
-  if (!same) fail = true;
-  console.log(`Triangle pins: ${sets[0].size} points in a 100 mm square, same in all ${sets.length} tilings, ${same ? 'ok' : 'FAIL'}`);
-  const plate = trianglePlate();
-  const closed = plate.every(m => meshStats(m).badEdges === 0);
-  let near = Infinity;
-  plate.forEach((a, i) => plate.forEach((b, j) => { if (j > i) for (const p of a.positions) for (const q of b.positions) near = Math.min(near, Math.hypot(p[0] - q[0], p[1] - q[1])); }));
-  const ok = plate.length === 8 && closed && near >= 1.5;
-  if (!ok) fail = true;
-  console.log(`Triangle plate: ${plate.length} pieces, closest ${near.toFixed(2)} mm, ${ok ? 'ok' : 'FAIL'}`);
+  const tilesOk = Object.keys(TILINGS).every(k => triangleTiling(k, 15, 60).map(unitPin).every(onLattice(15)));
+  if (!tilesOk) fail = true;
+  console.log(`Triangle tilings: every pin on the 7.5 mm lattice, ${tilesOk ? 'ok' : 'FAIL'}`);
+  const plate = blockSetPlate(), xs = plate.flatMap(m => m.positions.map(p => p[0]));
+  const plateOk = plate.every(m => meshStats(m).badEdges === 0) && Math.max(...xs) - Math.min(...xs) <= 236;
+  if (!plateOk) fail = true;
+  console.log(`Triangle block set plate: ${plate.length} blocks, ${(Math.max(...xs) - Math.min(...xs)).toFixed(0)} mm long, ${plateOk ? 'ok' : 'FAIL'}`);
 }
 if (fail) { console.error('Some solids failed checks'); process.exit(1); }

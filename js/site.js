@@ -29,7 +29,9 @@ const NAV = [
       { label: 'White set', href: '#white' }, { label: 'Red set', href: '#red' }] },
   { section: 'Triangle Blocks' },
   { label: 'Base Shape', href: 'triangle-blocks/base-shape/', slug: 'triangle-blocks/base-shape',
-    subLinks: [{ label: 'Triangle pillar', href: '#triangle-pillar' }, { label: 'Tiling', href: '#tiling' }] },
+    subLinks: [{ label: 'Unit', href: '#unit' }, { label: 'Tiling', href: '#tiling' }] },
+  { label: 'Blocks', href: 'triangle-blocks/blocks/', slug: 'triangle-blocks/blocks',
+    subLinks: [{ label: 'All blocks', href: '#all' }] },
 ];
 
 const root = document.body.dataset.root || '';
