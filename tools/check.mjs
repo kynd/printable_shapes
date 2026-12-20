@@ -355,9 +355,10 @@ console.log('Holes vs pin sockets: checked');
     const m = buildWavyBlock(o), st = meshStats(m), out = wavyOutline(m.options);
     const star = out.every((a, i) => { const b = out[(i + 1) % out.length]; return a[0] * b[1] - a[1] * b[0] > 0; });
     const { side, height, topWave } = m.options, area = Math.abs(out.reduce((a, p, i) => { const q = out[(i + 1) % out.length]; return a + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2;
-    const ok = st.badEdges === 0 && st.volume > 0 && star && Math.abs(st.volume - area * height) < 0.01 * area * height;   // as thick as its height everywhere
+    const N = out.length, thin = Math.min(...out.map((_, i) => m.positions[i + N][2] - m.positions[i][2]));
+    const ok = st.badEdges === 0 && st.volume > 0 && star && Math.abs(st.volume - area * height) < 0.01 * area * height && thin >= Math.min(height, 4) - 1e-9;   // as thick as its height on average, nowhere thinner than 4 mm
     if (!ok) fail = true;
-    console.log(`Wavy block ${m.id} (wave ${m.options.amplitude} mm): ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
+    console.log(`Wavy block ${m.id} (wave ${m.options.amplitude} mm, top ${m.options.topWave} mm, thinnest ${thin.toFixed(1)} mm): ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
   }
   const tiles = wavyTiling({ turns: 'random', cols: 4, rows: 4, seed: 5 }), L = WAVY_DEFAULTS.side;
   let worst = 0;

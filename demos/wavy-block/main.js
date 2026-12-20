@@ -18,6 +18,8 @@ const opts = { ...WAVY_DEFAULTS };
 const dlBtn = barButton(bar, 'Download OBJ', { active: true });
 barSep(bar);
 const tileBtn = barButton(bar, '3 × 3', { active: params.has('tiled') });
+const stackBtn = barButton(bar, 'Stack of 3', { active: params.has('stack') });
+const crossBtn = barButton(bar, 'Crossed top', { active: !params.has('parallel') });
 barSpacer(bar);
 const playBtn = Object.assign(document.createElement('button'), { className: 'play-btn' });
 bar.appendChild(playBtn);
@@ -48,28 +50,31 @@ function displayMesh(m) {
 function rebuild() {
   objs.forEach(o => { o.geometry.dispose(); holder.remove(o); });
   objs = [];
-  block = buildWavyBlock(opts);
+  block = buildWavyBlock({ ...opts, cross: crossBtn.classList.contains('active') });
   const { mesh, smoothUpTo } = displayMesh(block);
   const geo = meshGeometry(mesh, smoothUpTo);
   const tiled = tileBtn.classList.contains('active');
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const n = tiled ? 3 : 1;
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+  const n = tiled ? 3 : 1, layers = stackBtn.classList.contains('active') ? 3 : 1, cross = block.options.cross;
+  // each layer up: raised by the height, and a quarter turn round when the top crosses the bottom
+  for (let k = 0; k < layers; k++) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const o = new THREE.Mesh(geo, MAT);
-    o.position.set((c - (n - 1) / 2) * opts.side, (r - (n - 1) / 2) * opts.side, 0);
-    o.rotation.z = tiled ? Math.floor(rnd() * 2) * Math.PI : 0;   // half turns keep the top wave running on
+    o.position.set((c - (n - 1) / 2) * opts.side, (r - (n - 1) / 2) * opts.side, k * opts.height);
+    o.rotation.z = (tiled ? Math.floor(rnd() * 2) * Math.PI : 0) + (cross ? k * Math.PI / 2 : 0);   // half turns keep the waves running on
     holder.add(o); objs.push(o);
   }
   const grams = meshStats(block).volume / 1000 * PLA_DENSITY;
-  lblName.textContent = tiled ? 'Wavy blocks, 3 × 3' : 'Wavy block';
-  lblInfo.textContent = `${opts.side} mm square · ${block.options.amplitude} mm wave${block.options.amplitude < opts.amplitude ? ' (deepest for this size)' : ''} · ${opts.height} mm tall · ${opts.topWave} mm top wave · ${opts.clearance} mm clearance · ≈ ${grams.toFixed(1)} g PLA (solid)${tiled ? ' each' : ''}`;
-  const d = (tiled ? 3 : 1.3) * opts.side / 20;
-  controls.target.set(0, opts.height / 2 + opts.topWave, 0);
-  camera.position.set(0, 48 * d + opts.height, 80 * d);
+  lblName.textContent = (tiled ? 'Wavy blocks, 3 × 3' : layers > 1 ? 'Wavy blocks' : 'Wavy block') + (layers > 1 ? ', stack of 3' : '');
+  lblInfo.textContent = `${opts.side} mm square · ${block.options.amplitude} mm wave${block.options.amplitude < opts.amplitude ? ' (deepest for this size)' : ''} · ${opts.height} mm tall · ${opts.topWave} mm ${cross ? 'crossed ' : ''}top wave · ${opts.clearance} mm clearance · ≈ ${grams.toFixed(1)} g${tiled || layers > 1 ? ' each' : ''}`;
+  const d = (tiled ? 3 : layers > 1 ? 2.2 : 1.3) * opts.side / 20, mid = layers * opts.height / 2 + opts.topWave;
+  controls.target.set(0, mid, 0);
+  camera.position.set(0, 48 * d + mid, 80 * d);
   controls.update();
 }
 
 tileBtn.addEventListener('click', () => { tileBtn.classList.toggle('active'); rebuild(); });
+stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
+crossBtn.addEventListener('click', () => { crossBtn.classList.toggle('active'); rebuild(); });
 dlBtn.addEventListener('click', () => download(`${block.id}.obj`, toOBJ([{ mesh: block }])));
 rebuild();

@@ -4,18 +4,23 @@
 // every other side: tiles fit in a square grid whichever way each one is
 // turned. No pins.
 //
-// The top and bottom carry a 1D cosine wave across the tile (`topWave`), the
-// same on both, so the block is `height` thick everywhere and blocks stack.
-// Its crest runs through the middle and its troughs along two opposite
-// sides, so tiles side by side (or turned half round) continue it.
+// The top and bottom carry a 1D cosine wave across the tile (`topWave`), its
+// crest through the middle and its troughs along two opposite sides, so tiles
+// side by side (or turned half round) continue it. The bottom's runs along x.
+// `cross` (default): the top's runs along y, crossing it, so the next block up
+// sits on it turned a quarter turn and a stack crosses layer by layer; the
+// block is `height` thick on average, ± 2 × topWave. Without it the top is the
+// bottom raised by `height`, and blocks stack the same way round.
 //
 // The corners stay square (each side leaves and enters a corner at the same
 // slope). `clearance` moves every wall in along its normal, so neighbours
 // printed separately slide together.
-export const WAVY_DEFAULTS = { side: 20, amplitude: 2.5, height: 20, topWave: 2.5, clearance: 0.1, samples: 48, rings: 8 };
+export const WAVY_DEFAULTS = { side: 20, amplitude: 2.5, height: 20, topWave: 2.5, cross: true, clearance: 0.1, samples: 48, rings: 8 };
 // Deepest wave, as a share of the side: deeper, the corners pinch thin (and the
 // outline stops being star-shaped from the centre, which the caps rely on)
 export const MAX_WAVE = 0.15;
+// Crossed top: thinnest the block may get where the top's trough meets the bottom's crest
+export const MIN_THICK = 4;
 
 // The outline, counter-clockwise, centred on the origin: `samples` points per side
 export function wavyOutline({ side = WAVY_DEFAULTS.side, amplitude = WAVY_DEFAULTS.amplitude,
@@ -53,19 +58,21 @@ export function topWaveAt(x, { side = WAVY_DEFAULTS.side, topWave = WAVY_DEFAULT
 export function buildWavyBlock(opts = {}) {
   const o = { ...WAVY_DEFAULTS, ...opts }, H = o.height, R = Math.max(1, o.rings);
   o.amplitude = Math.min(o.amplitude, MAX_WAVE * o.side);
-  const outline = wavyOutline(o), N = outline.length, z = (x) => topWaveAt(x, o);
-  const positions = [...outline.map(([x, y]) => [x, y, z(x)]), ...outline.map(([x, y]) => [x, y, z(x) + H])];
+  if (o.cross) o.topWave = Math.max(0, Math.min(o.topWave, (H - MIN_THICK) / 2));
+  const outline = wavyOutline(o), N = outline.length;
+  const zb = (x, y) => topWaveAt(x, o), zt = (x, y) => H + topWaveAt(o.cross ? y : x, o);
+  const positions = [...outline.map(([x, y]) => [x, y, zb(x, y)]), ...outline.map(([x, y]) => [x, y, zt(x, y)])];
   const triangles = [];
   for (let i = 0; i < N; i++) { const j = (i + 1) % N; triangles.push([i, j, j + N], [i, j + N, i + N]); }   // walls, facing out
   for (const top of [false, true]) {
     const ring = [Array.from({ length: N }, (_, i) => i + (top ? N : 0))];
     for (let k = 1; k < R; k++) {
       const f = 1 - k / R, start = positions.length;
-      outline.forEach(([x, y]) => positions.push([x * f, y * f, z(x * f) + (top ? H : 0)]));
+      outline.forEach(([x, y]) => positions.push([x * f, y * f, (top ? zt : zb)(x * f, y * f)]));
       ring.push(Array.from({ length: N }, (_, i) => start + i));
     }
     const c = positions.length;
-    positions.push([0, 0, z(0) + (top ? H : 0)]);
+    positions.push([0, 0, (top ? zt : zb)(0, 0)]);
     const tri = (a, b, d) => triangles.push(top ? [a, b, d] : [a, d, b]);
     for (let k = 0; k < R; k++) for (let i = 0; i < N; i++) {
       const j = (i + 1) % N, a = ring[k][i], b = ring[k][j];
@@ -74,7 +81,7 @@ export function buildWavyBlock(opts = {}) {
       tri(a, b, b2); tri(a, b2, a2);
     }
   }
-  const id = `wavy-block-${o.side}mm-${o.height}mm${o.topWave ? `-wave${o.topWave}` : ''}`;
+  const id = `wavy-block-${o.side}mm-${o.height}mm${o.topWave ? `-wave${o.topWave}${o.cross ? '-crossed' : ''}` : ''}`;
   return { id, name: id, positions, triangles, wallVerts: 2 * N, options: o };
 }
 
