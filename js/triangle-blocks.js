@@ -43,6 +43,13 @@ export const BLOCKS = {
 export const FLAT_KINDS = Object.keys(BLOCKS).filter(k => !BLOCKS[k].top);
 // every block with a roof (peak, pyramid or slope)
 export const PEAK_KINDS = Object.keys(BLOCKS).filter(k => BLOCKS[k].top);
+// Block types, for showing each type's blocks together
+export const BLOCK_TYPES = {
+  flat:    { name: 'Flat blocks', kinds: FLAT_KINDS },
+  peak:    { name: 'Peaks', kinds: Object.keys(BLOCKS).filter(k => BLOCKS[k].top === 'peak') },
+  pyramid: { name: 'Pyramid square', kinds: ['pyramid-square'] },
+  slope:   { name: 'Slope square', kinds: ['slope-square'] },
+};
 
 // Convex outline (CCW) of a set of points
 function hull(points) {
@@ -201,10 +208,17 @@ export function triangleTiling(kind, leg, range) {
 
 // Print plate: rows of blocks, `gap` apart; each row is [kinds, height].
 // Default: the flat blocks at full and at half height, then the roofed ones
-// at full and at half height.
-export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
+// at full and at half height. `upright`: standing, for display (not laid on
+// their sides; rows run back to front, so the short ones stand in front).
+// `type`: one type's blocks (BLOCK_TYPES), at full height then half (a single
+// kind: tall then short, side by side).
+export function blockSetPlate({ rows, type, upright = false, gap = 5, ...opts } = {}) {
   const H = opts.height ?? TRI_DEFAULTS.height;
+  const tk = type && BLOCK_TYPES[type].kinds;
+  if (type) rows = tk.length > 1 ? [[tk, H], [tk, H / 2]] : [[[...tk, ...tk], null]];
+  if (upright && rows) rows = [...rows].reverse();
   rows = rows || [[FLAT_KINDS, H], [FLAT_KINDS, H / 2], [PEAK_KINDS, H], [PEAK_KINDS, H / 2]];
+  if (upright && !type) rows = [...rows].reverse();
   const out = [];
   let y = 0;
   for (const [kinds, height] of rows) {
@@ -212,7 +226,7 @@ export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
     kinds.forEach((kind, i) => {
       // a row of peaked blocks gives each kind at full height, then at half
       const h = height ?? (i < kinds.length / 2 ? H : H / 2);
-      const m = layOnSide(buildTriangleBlock({ ...opts, kind, height: h }));
+      const b = buildTriangleBlock({ ...opts, kind, height: h }), m = upright ? b : layOnSide(b);
       const xs = m.positions.map(p => p[0]), ys = m.positions.map(p => p[1]);
       out.push(transformMesh(m, [1, 0, x - Math.min(...xs), y - Math.min(...ys)], m.id));
       x += Math.max(...xs) - Math.min(...xs) + gap;
