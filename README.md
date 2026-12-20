@@ -44,7 +44,7 @@ Live site: https://kynd.github.io/printable_shapes/
 - **Triangle Blocks → Base Shape** (`triangle-blocks/base-shape/`, demos `demos/triangle-block/` and `demos/triangle-tiling/`) — the unit: a right isosceles triangle with 15 mm legs, stood up as a 15 mm pillar, with one ⌀3 mm dome pin on top a quarter leg from the right angle and a matching dimple underneath (alignment only); three tilings of the 15 mm grid, every pin on one 7.5 mm lattice.
 - **Triangle Blocks → Blocks** (`triangle-blocks/blocks/`, demo `demos/triangle-block/?shape=…|all`) — blocks of whole units, one pin per unit: unit, square, parallelogram, wide triangle, rectangle, 3 × 3 triangle, 3 × 3 square, each at full and half height; and peaked blocks (each unit rising to a point over its right angle, dimples underneath only): peak unit, peak triangle (a half pyramid), peak square (a pyramid). Built in `js/triangle-blocks.js`.
 - **Triangle Blocks → Print Set** (`triangle-blocks/print-set/`, demo `demos/triangle-block/?shape=set`) — two plates, full height and half height (`&half`): 4 ÷ units of each block (at least one), 20 blocks each, packed about 93 × 99 mm (same-block pairs nested, 45° turns, 4 mm apart).
-- **Wavy Blocks → Base Shape** (`wavy-blocks/base-shape/`, demos `demos/wavy-block/` and `demos/wavy-tiling/`) — the unit: a 20 mm square slab, 10 mm tall, each side one period of a 2.5 mm sine wave, all four alike, so any side fits any side and tiles fit turned any way; walls set in 0.1 mm; no pins.
+- **Wavy Blocks → Base Shape** (`wavy-blocks/base-shape/`, demo `demos/wavy-block/?stack`) — the unit: a 20 mm cube with all six faces the same wavy pinwheel (two crossed sine waves, 1.5 mm deep), so any face fits any face and cubes stack turned any of 24 ways; straight edges, faces set in 0.1 mm; the face on the bed prints on supports.
 - **Options** (`landscape-blocks/options/`, demo `demos/terrain-parts/`) — the parts that plug into the sockets, and examples of them on a plane, a rounded peak and a crater peak: round trees (a big round head on a stem, lumpier towards the bottom), pines (tall and short), grass and rocks
   (small and large) on ⌀2.4 mm × 3.5 mm pegs for the ⌀2.8 mm sockets (the same sizes as the alignment pins and their sockets), printed peg-down; optionally limited to 45° overhangs.
 
@@ -59,7 +59,7 @@ demos/<name>/              self-contained demo (index.html + main.js), embedded 
 js/polyhedra.js            vertex sets, convex-hull faces, orientation for printing
 js/printable.js            hole carving, plate layout, OBJ export
 js/triangle-blocks.js      triangle blocks: the unit, blocks made of units, pins, tilings, set plate, print set
-js/wavy-blocks.js          wavy blocks: the sine-sided square, its tilings
+js/wavy-blocks.js          wavy blocks: the wavy cube, its 24 turns
 js/landscape.js            landscape blocks: base shape, prism extrusion, Cairo tiling patch, sloped top, hollow underside
 js/terrain.js              terrain tiles (plane, lake + water, dune, hill, volcano, mountain) on the sloped base
 js/parts.js                pegged parts for the terrain sockets

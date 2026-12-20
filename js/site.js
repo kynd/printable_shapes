@@ -36,7 +36,7 @@ const NAV = [
     subLinks: [{ label: 'Full height', href: '#full-height' }, { label: 'Half height', href: '#half-height' }] },
   { section: 'Wavy Blocks' },
   { label: 'Base Shape', href: 'wavy-blocks/base-shape/', slug: 'wavy-blocks/base-shape',
-    subLinks: [{ label: 'Unit', href: '#unit' }, { label: 'Tiling', href: '#tiling' }] },
+    subLinks: [{ label: 'Unit', href: '#unit' }, { label: 'Stacking', href: '#stacking' }] },
 ];
 
 const root = document.body.dataset.root || '';
