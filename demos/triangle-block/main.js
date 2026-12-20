@@ -3,7 +3,7 @@
 // matching recesses underneath, so stacked blocks nest in line.
 //   ?shape=<kind>|all|set   which block (all: one of each; set: the print set, 4 / units of each, packed; with ?half, the half-height plate)
 import * as THREE from 'three';
-import { buildTriangleBlock, blockSetPlate, blockPrintSet, BLOCKS, TRI_DEFAULTS } from '../../js/triangle-blocks.js';
+import { buildTriangleBlock, blockSetPlate, blockPrintSet, layOnSide, BLOCKS, TRI_DEFAULTS } from '../../js/triangle-blocks.js';
 import { toOBJ, meshStats } from '../../js/printable.js';
 import { setupScene, meshGeometry, download, playButton, barButton, barSep, barSpacer, sliders, PLA_DENSITY } from '../../js/demo-common.js';
 
@@ -66,7 +66,7 @@ function rebuild() {
   const peak = !all && BLOCKS[shape].top === 'peak';
   const pinText = !opts.ridges ? '' : peak ? ` · recesses underneath, on a ${meshes[0].plinth.toFixed(1)} mm plinth` : ' · 30° pyramid ridges, 5 mm';
   lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
-  frame(shape === 'set' ? 2.0 : all ? 2.8 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
+  frame(shape === 'set' ? 2.2 : all ? 3.2 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
   applyFlip();
 }
 function frame(d, h) {
@@ -88,6 +88,6 @@ flipBtn.addEventListener('click', () => { flipBtn.classList.toggle('active'); ap
 stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
 halfBtn.addEventListener('click', () => { halfBtn.classList.toggle('active'); rebuild(); });
 dlBtn.addEventListener('click', () => download(['all', 'set'].includes(shape) ? `triangle-blocks-${shape === 'set' ? 'print-set' : 'all'}-${opts.leg}mm-${shape === 'set' && halfBtn.classList.contains('active') ? opts.height / 2 : opts.height}mm.obj` : `${meshes[0].id}.obj`,
-  toOBJ(meshes.map(m => ({ mesh: m })))));
+  toOBJ(meshes.map(m => ({ mesh: m.onSide ? m : layOnSide(m) })))));   // single blocks download laid on a side wall, as the plates
 if (params.has('half')) { halfBtn.classList.add('active'); }
 rebuild();

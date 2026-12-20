@@ -115,6 +115,56 @@ export function buildTriangleBlock(opts = {}) {
   return { id, name: b.name, positions, triangles, smoothTriangles: 0, outline, plinth, options: o };
 }
 
+// Laid on a side wall for printing: upright, the recesses underneath would
+// touch the bed only along the lines between them, with 55° ceilings. On a
+// wall, the bed gets a whole flat face and the ridges and recesses lean at
+// most 30° from upright. Tries every wall (outline edge), and on a peaked
+// block every sloped face, and takes the one with the least surface
+// overhanging more than 45°, then the largest contact.
+// Returns the mesh turned, its lowest point at z = 0, plus `overhang`
+// (mm² steeper than 45°, besides the face on the bed).
+export function layOnSide(m) {
+  const P = m.outline, o = m.options, L = o.leg;
+  // candidates: each wall's outward normal; on a peaked block also each sloped face's
+  const normals = P.map((a, i) => {
+    const b = P[(i + 1) % P.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0];
+  });
+  if (BLOCKS[o.kind].top === 'peak') for (const [R, Pp, Q] of BLOCKS[o.kind].units) {
+    const r = [R[0] * L, R[1] * L, o.height], p = [Pp[0] * L, Pp[1] * L, m.plinth], q = [Q[0] * L, Q[1] * L, m.plinth];
+    const e1 = p.map((v, k) => v - r[k]), e2 = q.map((v, k) => v - r[k]);
+    let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    if (n[2] < 0) n = n.map(v => -v);
+    const l = Math.hypot(...n);
+    normals.push(n.map(v => v / l));
+  }
+  let best = null;
+  for (const n of normals) {
+    // rows: x' ⟂ n, y' = z' × x', z' = −n
+    const z = n.map(v => -v), h = Math.abs(z[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    let x = [h[1] * z[2] - h[2] * z[1], h[2] * z[0] - h[0] * z[2], h[0] * z[1] - h[1] * z[0]];
+    const xl = Math.hypot(...x); x = x.map(v => v / xl);
+    const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+    const R = [x, y, z];
+    const pos = m.positions.map(p => R.map(r => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]));
+    const z0 = Math.min(...pos.map(p => p[2]));
+    pos.forEach(p => { p[2] -= z0; });
+    let bad = 0, contact = 0;
+    for (const tr of m.triangles) {
+      const [A, B, C] = tr.map(k => pos[k]);
+      const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const area = Math.hypot(...nn) / 2;
+      if (area < 1e-12) continue;
+      if (Math.max(A[2], B[2], C[2]) < 1e-6) contact += area;
+      else if (nn[2] / (2 * area) < -Math.SQRT1_2 - 1e-9) bad += area;
+    }
+    const score = bad * 100 - contact;
+    if (!best || score < best.score - 1e-6) best = { score, positions: pos, overhang: bad, contact };
+  }
+  return { ...m, positions: best.positions, overhang: best.overhang, contact: best.contact, onSide: true };
+}
+
 // Tilings of the plane by the unit, edge to edge, on a grid of leg-sized
 // squares, each square cut along one diagonal. Each tile is [R, P, Q]
 // (right-angle corner first).
@@ -152,7 +202,7 @@ export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
     kinds.forEach((kind, i) => {
       // a row of peaked blocks gives each kind at full height, then at half
       const h = height ?? (i < kinds.length / 2 ? H : H / 2);
-      const m = buildTriangleBlock({ ...opts, kind, height: h });
+      const m = layOnSide(buildTriangleBlock({ ...opts, kind, height: h }));
       const xs = m.positions.map(p => p[0]), ys = m.positions.map(p => p[1]);
       out.push(transformMesh(m, [1, 0, x - Math.min(...xs), y - Math.min(...ys)], m.id));
       x += Math.max(...xs) - Math.min(...xs) + gap;
@@ -205,7 +255,7 @@ export function blockPrintSet({ half = false, per = PRINT_SET.per, gap = PRINT_S
   const H = opts.height ?? TRI_DEFAULTS.height;
   const clusters = [];
   for (const height of [half ? H / 2 : H]) for (const kind of Object.keys(BLOCKS)) {
-    const m = buildTriangleBlock({ ...opts, kind, height });
+    const m = layOnSide(buildTriangleBlock({ ...opts, kind, height }));
     let n = printSetCount(kind, per);
     const pair = bestCluster(m, gap);
     // singles: the best one-block layout
