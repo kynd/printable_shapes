@@ -324,4 +324,31 @@ console.log('Holes vs pin sockets: checked');
   console.log(`Triangle block print set, ${half ? 'half' : 'full'} height: ${set.length} blocks, ${sw.toFixed(0)} × ${sh.toFixed(0)} mm, closest ${nearest.toFixed(1)} mm apart, ${setOk ? 'ok' : 'FAIL'}`);
   }
 }
+// Wavy blocks: closed; outline star-shaped (the caps are fans from the centre);
+// tiles turned at random share their sides exactly; the clearance sets the walls in by it
+{
+  const { buildWavyBlock, wavyOutline, wavyTiling, WAVY_DEFAULTS } = await import('../js/wavy-blocks.js');
+  for (const o of [{}, { amplitude: 0 }, { side: 12, amplitude: 5, height: 2 }, { side: 40, amplitude: 5, height: 30 }]) {
+    const m = buildWavyBlock(o), st = meshStats(m), out = wavyOutline(m.options);
+    const star = out.every((a, i) => { const b = out[(i + 1) % out.length]; return a[0] * b[1] - a[1] * b[0] > 0; });
+    const ok = st.badEdges === 0 && st.volume > 0 && star;
+    if (!ok) fail = true;
+    console.log(`Wavy block ${m.id} (wave ${m.options.amplitude} mm): ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
+  }
+  const tiles = wavyTiling({ turns: 'random', cols: 4, rows: 4, seed: 5 }), L = WAVY_DEFAULTS.side;
+  let worst = 0;
+  for (const a of tiles) for (const p of a.points) {
+    if (Math.abs(p[0] - a.x) > L / 2 - 1e-6 && Math.abs(p[1] - a.y) > L / 2 - 1e-6) continue;    // corners
+    const nb = tiles.filter(b => b !== a && Math.hypot(b.x - a.x, b.y - a.y) < L + 1e-6);
+    const dx = Math.abs(p[0] - a.x) > Math.abs(p[1] - a.y), side = dx ? Math.sign(p[0] - a.x) : Math.sign(p[1] - a.y);
+    const b = nb.find(b => dx ? Math.abs(b.x - a.x - side * L) < 1e-6 && Math.abs(b.y - a.y) < 1e-6 : Math.abs(b.y - a.y - side * L) < 1e-6 && Math.abs(b.x - a.x) < 1e-6);
+    if (b) worst = Math.max(worst, Math.min(...b.points.map(q => Math.hypot(q[0] - p[0], q[1] - p[1]))));
+  }
+  const nominal = wavyOutline(), inset = wavyOutline({ clearance: 0.1 });
+  const segD = (p, a, b) => { const d = [b[0] - a[0], b[1] - a[1]], L2 = d[0] ** 2 + d[1] ** 2, u = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / L2)); return Math.hypot(a[0] + d[0] * u - p[0], a[1] + d[1] * u - p[1]); };
+  const gaps = inset.map(p => Math.min(...nominal.map((a, i) => segD(p, a, nominal[(i + 1) % nominal.length]))));
+  const fitOk = worst < 1e-9 && Math.min(...gaps) > 0.095 && Math.max(...gaps) < 0.15;
+  if (!fitOk) fail = true;
+  console.log(`Wavy tiling: sides of randomly turned tiles meet within ${worst.toExponential(1)} mm; walls set in ${Math.min(...gaps).toFixed(3)}–${Math.max(...gaps).toFixed(3)} mm, ${fitOk ? 'ok' : 'FAIL'}`);
+}
 if (fail) { console.error('Some solids failed checks'); process.exit(1); }
