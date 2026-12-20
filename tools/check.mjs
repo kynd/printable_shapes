@@ -284,17 +284,28 @@ console.log('Holes vs pin sockets: checked');
 // Triangle blocks: every shape closed at default and extreme settings; every
 // pin (blocks and tilings) on the quarter-leg lattice; the set plate fits the bed
 {
-  const { buildTriangleBlock, blockSetPlate, BLOCKS, triangleTiling, unitPin, TILINGS } = await import('../js/triangle-blocks.js');
-  const onLattice = (L) => ([x, y]) => [x, y].every(v => Math.abs((v - L / 4) / (L / 2) - Math.round((v - L / 4) / (L / 2))) < 1e-6);
-  for (const kind of Object.keys(BLOCKS)) for (const o of [{}, { height: 7.5 }, { pins: false }, { leg: 12, height: 4 }, { leg: 30, height: 40 }]) {
+  const { buildTriangleBlock, blockSetPlate, BLOCKS, triangleTiling, TILINGS, RIDGES } = await import('../js/triangle-blocks.js');
+  for (const kind of Object.keys(BLOCKS)) for (const o of [{}, { height: 7.5 }, { ridges: false }, { leg: 12, height: 6 }, { leg: 30, height: 40 }]) {
     const m = buildTriangleBlock({ kind, ...o }), st = meshStats(m);
-    const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0 && m.pins.every(onLattice(m.options.leg));
+    // bottom and top come in pairs (2v, 2v + 1): the block is at least 1 mm thick everywhere (0 on a peak's
+    // long side without ridges); with ridges, the top relief stacks into the recesses underneath
+    let thin = Infinity;
+    for (let v = 0; v < m.positions.length; v += 2) thin = Math.min(thin, m.positions[v + 1][2] - m.positions[v][2]);
+    const minThin = BLOCKS[kind].top && !m.options.ridges ? 0 : Math.min(1, m.options.height / 2);
+    const ok = st.badEdges === 0 && st.volume > 0 && Math.min(...m.positions.map(p => p[2])) === 0 && thin >= minThin - 1e-9;
     if (!ok) fail = true;
-    if (!ok || !Object.keys(o).length) console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${m.pins.length} pins, ${ok ? 'ok' : 'FAIL'}`);
+    if (!ok || !Object.keys(o).length) console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, thinnest ${thin.toFixed(2)} mm, ${ok ? 'ok' : 'FAIL'}`);
   }
-  const tilesOk = Object.keys(TILINGS).every(k => triangleTiling(k, 15, 60).map(unitPin).every(onLattice(15)));
-  if (!tilesOk) fail = true;
-  console.log(`Triangle tilings: every pin on the 7.5 mm lattice, ${tilesOk ? 'ok' : 'FAIL'}`);
+  // Stacking: a block's top relief, minus the height, never rises into the recess of the same spot
+  // underneath another block (the recess is the relief plus clearance at every point)
+  {
+    const a = buildTriangleBlock({ kind: 'square-2' }), H = a.options.height;
+    let gap = Infinity;
+    for (let v = 0; v < a.positions.length; v += 2) gap = Math.min(gap, a.positions[v][2] - (a.positions[v + 1][2] - H));
+    const stackOk = gap >= -1e-9;
+    if (!stackOk) fail = true;
+    console.log(`Triangle ridges: recesses clear the ridges below by ${gap.toFixed(2)}–${RIDGES.clearance} mm, ${stackOk ? 'ok' : 'FAIL'}`);
+  }
   const plate = blockSetPlate(), xs = plate.flatMap(m => m.positions.map(p => p[0]));
   const ys = plate.flatMap(m => m.positions.map(p => p[1]));
   const plateOk = plate.every(m => meshStats(m).badEdges === 0) && Math.max(...xs) - Math.min(...xs) <= 236 && Math.max(...ys) - Math.min(...ys) <= 236;

@@ -1,6 +1,6 @@
 // Top view of three edge-to-edge tilings of the triangle unit, side by side:
-// black lines on white, each unit's pin as a dot.
-import { triangleTiling, unitPin, TILINGS, TRI_DEFAULTS, STACK_PIN } from '../../js/triangle-blocks.js';
+// black lines on white, with the ridges (the pyramids' edges) in grey.
+import { triangleTiling, TILINGS, TRI_DEFAULTS, RIDGES } from '../../js/triangle-blocks.js';
 
 const svg = document.getElementById('view');
 const leg = TRI_DEFAULTS.leg;
@@ -17,15 +17,21 @@ kinds.forEach((kind, k) => {
   const x0 = cx - W / 2, y0 = cy - H / 2;
   html += `<clipPath id="clip-${kind}"><rect x="${x0}" y="${y0}" width="${W}" height="${H}"/></clipPath>`;
   const tiles = triangleTiling(kind, leg, Math.hypot(W, H) / 2 + leg);
-  html += `<g clip-path="url(#clip-${kind})">` + tiles.map(t => {
+  // the ridges: every pyramid's base square and its two diagonals
+  const c = leg / RIDGES.cells, n = Math.ceil(Math.max(W, H) / 2 / c) + 1;
+  let ridges = '';
+  for (let i = -n; i <= n; i++) {
+    ridges += `<line x1="${cx + i * c}" y1="${cy - n * c}" x2="${cx + i * c}" y2="${cy + n * c}"/><line x1="${cx - n * c}" y1="${cy + i * c}" x2="${cx + n * c}" y2="${cy + i * c}"/>`;
+    ridges += `<line x1="${cx - n * c}" y1="${cy - (i - n) * c}" x2="${cx + n * c}" y2="${cy - (i + n) * c}"/><line x1="${cx - n * c}" y1="${cy + (i - n) * c}" x2="${cx + n * c}" y2="${cy + (i + n) * c}"/>`;
+  }
+  html += `<g clip-path="url(#clip-${kind})"><g class="ridge">${ridges}</g>` + tiles.map(t => {
     const pts = t.map(([x, y]) => `${(x + cx).toFixed(3)},${(-y + cy).toFixed(3)}`);
     return `<polygon points="${pts.join(' ')}"/>`;
-  }).join('') + tiles.map(unitPin).map(([x, y]) =>
-    `<circle cx="${(x + cx).toFixed(3)}" cy="${(-y + cy).toFixed(3)}" r="${STACK_PIN.radius}"/>`).join('') + '</g>';
+  }).join('') + '</g>';
   html += `<rect class="frame" x="${x0}" y="${y0}" width="${W}" height="${H}"/>`;
   html += `<text x="${cx}" y="${y0 + H + 8}">${TILINGS[kind]}</text>`;
 });
 svg.innerHTML = html;
 
 document.getElementById('lbl-info').textContent =
-  `${leg} mm legs · dots: pins, a quarter leg from each right angle, all on one ${leg / 2} mm lattice`;
+  `${leg} mm legs · grey: the ridges, ${leg / RIDGES.cells} mm pyramids running on across every tile`;

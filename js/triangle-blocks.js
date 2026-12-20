@@ -3,21 +3,20 @@
 // Bigger blocks are made of whole units, laid on the 15 mm grid that the units
 // tile: a square of two, a triangle of four with 30 mm legs, and so on.
 //
-// Every unit carries one small pin on top, a quarter of the leg in from its
-// right-angle corner, and a matching dimple underneath. The pins only help
-// line blocks up when they are stacked; they don't hold. Because each unit's
-// pin is at the same place in its own corner, every pin of every block falls
-// on one lattice (a quarter of a grid square in from its corners: 3.75 mm,
-// then every 7.5 mm), so blocks of any shape stack in line.
-//
-// Pin: a dome, ⌀3 mm, 1.5 mm tall. Dimple: ⌀3.4 mm (0.2 mm clearance), a dome
-// up to 45° and then a 45° cone, so it prints from the bed with nothing to
-// bridge.
-import Delaunator from './vendor/delaunator.js';
+// Instead of pins, the blocks carry ridges: picture a grid square with 3 × 3
+// square pyramids on top (faces 30° from the horizontal) and the same shape
+// cut into its bottom, then cut along its diagonal into two units. The
+// pyramids' bases fill every grid square, so the relief runs on across every
+// block; a diagonal cut runs along the pyramids' hips. Blocks of any shape
+// stack, nested, in line on a 5 mm lattice. The ridges only line blocks up;
+// they don't hold.
 import { transformMesh } from './landscape.js';
 
-export const TRI_DEFAULTS = { leg: 15, height: 15, pins: true };
-export const STACK_PIN = { radius: 1.5, clearance: 0.2, segments: 32, domeRings: 6 };
+export const TRI_DEFAULTS = { leg: 15, height: 15, ridges: true };
+// Ridges: 3 × 3 pyramids per grid square (5 mm at 15 mm legs), faces 30° from
+// the horizontal; the recesses underneath are `clearance` deeper at the tip.
+// A peaked block stands on a plinth `minWall` thicker than the recesses.
+export const RIDGES = { cells: 3, slope: 30, clearance: 0.3, minWall: 1 };
 
 // Blocks, in grid units (1 = one leg). Each unit is [R, P, Q]: the right-angle
 // corner, then the two other corners. Every outline is convex, CCW.
@@ -40,9 +39,6 @@ export const BLOCKS = {
 export const FLAT_KINDS = Object.keys(BLOCKS).filter(k => !BLOCKS[k].top);
 export const PEAK_KINDS = Object.keys(BLOCKS).filter(k => BLOCKS[k].top === 'peak');
 
-// A unit's pin, in the same coordinates as its corners
-export const unitPin = ([R, P, Q]) => [R[0] + (P[0] + Q[0] - 2 * R[0]) / 4, R[1] + (P[1] + Q[1] - 2 * R[1]) / 4];
-
 // Convex outline (CCW) of a set of points
 function hull(points) {
   const pts = [...new Map(points.map(p => [`${p[0]},${p[1]}`, p])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -53,173 +49,75 @@ function hull(points) {
 
 export function blockOutline(kind, leg) {
   const b = BLOCKS[kind];
-  return { points: hull(b.units.flat()).map(([x, y]) => [x * leg, y * leg]), pins: b.units.map(u => unitPin(u).map(v => v * leg)) };
+  return { points: hull(b.units.flat()).map(([x, y]) => [x * leg, y * leg]) };
 }
 
-// Shared mesh helpers for one block
-function meshKit(S) {
-  const positions = [], triangles = [];
-  const add = (x, y, z) => (positions.push([x, y, z]), positions.length - 1);
-  const ring = ([cx, cy], r, z) => [...Array(S)].map((_, i) => add(cx + r * Math.cos(2 * Math.PI * i / S), cy + r * Math.sin(2 * Math.PI * i / S), z));
-  // A face: a convex outline minus circles inside it, facing up or down. The
-  // Delaunay triangulation of all the points has the outline's and every
-  // circle's edges; the triangles inside the circles are dropped.
-  function face(outline, circles, up) {
-    const ids = [...outline, ...circles.flat()];
-    const owner = new Map(circles.flatMap((c, k) => c.map(i => [i, k])));
-    const d = Delaunator.from(ids.map(i => positions[i]), q => q[0], q => q[1]);
-    for (let t = 0; t < d.triangles.length; t += 3) {
-      let tr = [ids[d.triangles[t]], ids[d.triangles[t + 1]], ids[d.triangles[t + 2]]];
-      const k = owner.get(tr[0]);
-      if (k !== undefined && owner.get(tr[1]) === k && owner.get(tr[2]) === k) continue;
-      const [a, b, c] = tr.map(i => positions[i]);
-      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      if ((area > 0) !== up) tr = [tr[0], tr[2], tr[1]];
-      triangles.push(tr);
-    }
-  }
-  const band = (a, b, outward) => a.forEach((_, i) => {
-    const j = (i + 1) % S;
-    if (outward) triangles.push([a[i], a[j], b[j]], [a[i], b[j], b[i]]);
-    else triangles.push([a[i], b[j], a[j]], [a[i], b[i], b[j]]);
-  });
-  const cap = (a, apex, outward) => a.forEach((_, i) => {
-    const j = (i + 1) % S;
-    triangles.push(outward ? [a[i], a[j], apex] : [a[i], apex, a[j]]);
-  });
-  // dimple underneath: a dome up to 45°, then a 45° cone; returns its mouth ring
-  const dimple = (c, Rs) => {
-    const mouth = ring(c, Rs, 0);
-    let prev = mouth;
-    const K = 3;
-    for (let k = 1; k <= K; k++) {
-      const a = k / K * Math.PI / 4;
-      const next = ring(c, Rs * Math.cos(a), Rs * Math.sin(a));
-      band(prev, next, false); prev = next;
-    }
-    cap(prev, add(c[0], c[1], Rs * Math.SQRT2), false);
-    return mouth;
-  };
-  return { positions, triangles, add, ring, face, band, cap, dimple };
+// The ridge relief over the whole plane: every grid square holds cells×cells
+// square pyramids, `slope` degrees, their bases filling it. Height above the
+// base plane at (x, y); `extra` raises the apexes (the recesses underneath).
+function ridgeHeight(x, y, cell, extra = 0) {
+  const f = v => Math.abs(((v / cell) % 1 + 1) % 1 - 0.5);
+  const m = Math.max(f(x), f(y));
+  return (0.5 - m) * 2 * (cell / 2 * Math.tan(RIDGES.slope * Math.PI / 180) + extra);
 }
 
-// A peaked block: every unit is a wedge, 0 along its long side, `height` over
-// its right angle. Dimples underneath only (there's no flat top for a pin).
-function buildPeakBlock(o) {
-  const p = STACK_PIN, L = o.leg, H = o.height, b = BLOCKS[o.kind];
-  const k = meshKit(p.segments), { positions, triangles, add } = k;
-  const key = ([x, y]) => `${x},${y}`;
-  const low = new Map(), high = new Map();
-  const at = (m, q, z) => { if (!m.has(key(q))) m.set(key(q), add(q[0] * L, q[1] * L, z)); return m.get(key(q)); };
-  const C = b.units.flat().reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]).map(v => v / (b.units.length * 3) * L);
-  const orient = (tr, want) => {
-    const [a, bb, c] = tr.map(i => positions[i]);
-    const n = [(bb[1] - a[1]) * (c[2] - a[2]) - (bb[2] - a[2]) * (c[1] - a[1]), (bb[2] - a[2]) * (c[0] - a[0]) - (bb[0] - a[0]) * (c[2] - a[2]), (bb[0] - a[0]) * (c[1] - a[1]) - (bb[1] - a[1]) * (c[0] - a[0])];
-    return n[0] * want[0] + n[1] * want[1] + n[2] * want[2] >= 0 ? tr : [tr[0], tr[2], tr[1]];
-  };
-  // a leg is on the outline if no other unit has it
-  const legKey = (a, c) => [key(a), key(c)].sort().join('|');
-  const legCount = new Map();
-  b.units.forEach(([R, P, Q]) => [P, Q].forEach(X => legCount.set(legKey(R, X), (legCount.get(legKey(R, X)) || 0) + 1)));
-  const pins = [];
-  // the top is at half height over each dimple: leave them out unless at least 1 mm stays over them
-  const Rs = p.radius + p.clearance, dimples = o.pins && H / 2 >= Rs * Math.SQRT2 + 1;
-  b.units.forEach(([R, P, Q]) => {
-    const r0 = at(low, R, 0), p0 = at(low, P, 0), q0 = at(low, Q, 0), rH = at(high, R, H);
-    triangles.push(orient([rH, p0, q0], [0, 0, 1]));                       // sloped top
-    for (const X of [P, Q]) if (legCount.get(legKey(R, X)) === 1) {        // wall under an outer leg
-      const mid = [(R[0] + X[0]) / 2 * L - C[0], (R[1] + X[1]) / 2 * L - C[1], 0];
-      triangles.push(orient([r0, at(low, X, 0), rH], mid));
-    }
-    const pin = unitPin([R, P, Q]).map(v => v * L);
-    pins.push(pin);
-    k.face([r0, p0, q0], dimples ? [k.dimple(pin, Rs)] : [], false);
-  });
-  const outline = hull(b.units.flat()).map(([x, y]) => [x * L, y * L]);
-  const id = `triangle-block-${o.kind}-${o.leg}mm-${o.height}mm${dimples ? '-dimples' : ''}`;
-  return { id, name: b.name, positions, triangles, smoothTriangles: 0, outline, pins, dimples, options: o };
-}
-
+// One block. The surface is built on the ridge cells: each cell is four
+// triangles meeting at its centre (the pyramid's faces). The block's legs run
+// along cell edges and its long sides along cell diagonals, so the outline
+// takes whole and half cells, and both the ridges and a peaked top are exact.
 export function buildTriangleBlock(opts = {}) {
-  const o = { kind: 'unit', ...TRI_DEFAULTS, ...opts }, p = STACK_PIN;
-  if (BLOCKS[o.kind].top === 'peak') return buildPeakBlock(o);
-  const { points: P, pins } = blockOutline(o.kind, o.leg);
-  const H = o.height, S = p.segments, n = P.length;
-  const spots = o.pins ? pins : [];
-  const positions = [], triangles = [];
-  const add = (x, y, z) => (positions.push([x, y, z]), positions.length - 1);
-  const ring = ([cx, cy], r, z) => [...Array(S)].map((_, i) => add(cx + r * Math.cos(2 * Math.PI * i / S), cy + r * Math.sin(2 * Math.PI * i / S), z));
+  const o = { kind: 'unit', ...TRI_DEFAULTS, ...opts }, b = BLOCKS[o.kind];
+  const L = o.leg, H = o.height, cell = L / RIDGES.cells, peak = b.top === 'peak';
+  const outline = hull(b.units.flat()).map(([x, y]) => [x * L, y * L]);
+  const units = b.units.map(u => u.map(([x, y]) => [x * L, y * L]));
+  const apex = cell / 2 * Math.tan(RIDGES.slope * Math.PI / 180), recess = apex + RIDGES.clearance;
+  // a peaked top starts from a plinth, so the recesses fit under its eaves
+  const plinth = peak && o.ridges ? recess + RIDGES.minWall : 0;
+  const cross = (o_, a, c) => (a[0] - o_[0]) * (c[1] - o_[1]) - (a[1] - o_[1]) * (c[0] - o_[0]);
+  const inside = (q, poly, eps) => poly.every((p, i) => cross(p, poly[(i + 1) % poly.length], q) >= -eps);
+  const topZ = (x, y) => {
+    if (!peak) return H + (o.ridges ? ridgeHeight(x, y, cell) : 0);
+    // the unit under (x, y): its height, H over the right angle R, falling to the plinth on its long side
+    const u = units.find(t => { const sg = Math.sign(cross(...t)); return t.every((p, i) => sg * cross(p, t[(i + 1) % 3], [x, y]) >= -1e-6); });
+    const [R, P, Q] = u, d = cross(R, P, Q);
+    const wR = cross([x, y], P, Q) / d;
+    return plinth + (H - plinth) * wR;
+  };
+  const botZ = (x, y) => (o.ridges ? ridgeHeight(x, y, cell, RIDGES.clearance) : 0);
 
-  // A face: the outline minus the circles, facing up (top) or down (bottom).
-  // The outline is convex and every circle lies inside it, so the Delaunay
-  // triangulation of all the points has the outline and every circle's
-  // edges; only the triangles inside the circles are dropped.
-  function face(outline, circles, up) {
-    const ids = [...outline, ...circles.flat()];
-    const owner = new Map(circles.flatMap((c, k) => c.map(i => [i, k])));
-    const d = Delaunator.from(ids.map(i => positions[i]), q => q[0], q => q[1]);
-    for (let t = 0; t < d.triangles.length; t += 3) {
-      let tr = [ids[d.triangles[t]], ids[d.triangles[t + 1]], ids[d.triangles[t + 2]]];
-      const k = owner.get(tr[0]);
-      if (k !== undefined && owner.get(tr[1]) === k && owner.get(tr[2]) === k) continue;
-      const [a, b, c] = tr.map(i => positions[i]);
-      const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      if (Math.abs(area) < 1e-9) continue;
-      if ((area > 0) !== up) tr = [tr[0], tr[2], tr[1]];
-      triangles.push(tr);
+  const positions = [], triangles = [], index = new Map();
+  const vert = (x, y) => {
+    const key = `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+    if (!index.has(key)) { index.set(key, positions.length); positions.push([x, y, botZ(x, y)], [x, y, topZ(x, y)]); }
+    return index.get(key);
+  };
+  const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+  const cells = [];
+  for (let i = Math.floor(Math.min(...xs) / cell); i < Math.ceil(Math.max(...xs) / cell); i++)
+    for (let j = Math.floor(Math.min(...ys) / cell); j < Math.ceil(Math.max(...ys) / cell); j++) {
+      const x0 = i * cell, y0 = j * cell, c = [x0 + cell / 2, y0 + cell / 2];
+      const corners = [[x0, y0], [x0 + cell, y0], [x0 + cell, y0 + cell], [x0, y0 + cell]];
+      corners.forEach((p, k) => {
+        const q = corners[(k + 1) % 4], centroid = [(p[0] + q[0] + c[0]) / 3, (p[1] + q[1] + c[1]) / 3];
+        if (inside(centroid, outline, -1e-6)) cells.push([vert(...p), vert(...q), vert(...c)]);   // counter-clockwise
+      });
     }
+  // top (up) and bottom (down) of each triangle; each vertex is a pair: bottom 2v, top 2v + 1
+  const edgeUse = new Map();
+  for (const [a, b2, c] of cells) {
+    triangles.push([a + 1, b2 + 1, c + 1], [a, c, b2]);
+    for (const [p, q] of [[a, b2], [b2, c], [c, a]]) edgeUse.set(`${p},${q}`, [p, q]);
   }
-  const band = (a, b, outward) => a.forEach((_, i) => {
-    const j = (i + 1) % S;
-    if (outward) triangles.push([a[i], a[j], b[j]], [a[i], b[j], b[i]]);
-    else triangles.push([a[i], b[j], a[j]], [a[i], b[i], b[j]]);
-  });
-  const cap = (a, apex, outward) => a.forEach((_, i) => {
-    const j = (i + 1) % S;
-    triangles.push(outward ? [a[i], a[j], apex] : [a[i], apex, a[j]]);
-  });
+  // walls under the outline: the edges no other triangle shares (counter-clockwise, so outward on the right)
+  for (const [k, [p, q]] of edgeUse) if (!edgeUse.has(`${q},${p}`)) triangles.push([p, q, q + 1], [p, q + 1, p + 1]);
 
-  const bot = P.map(([x, y]) => add(x, y, 0)), top = P.map(([x, y]) => add(x, y, H));
-  P.forEach((_, i) => { const j = (i + 1) % n; triangles.push([bot[i], bot[j], top[j]], [bot[i], top[j], top[i]]); });
-
-  // dome pins on top
-  const pinBases = spots.map(c => {
-    const base = ring(c, p.radius, H);
-    let prev = base;
-    for (let k = 1; k < p.domeRings; k++) {
-      const a = k / p.domeRings * Math.PI / 2;
-      const next = ring(c, p.radius * Math.cos(a), H + p.radius * Math.sin(a));
-      band(prev, next, true); prev = next;
-    }
-    cap(prev, add(c[0], c[1], H + p.radius), true);
-    return base;
-  });
-  face(top, pinBases, true);
-
-  // dimples underneath: a dome up to 45°, then a 45° cone
-  const Rs = p.radius + p.clearance;
-  const holes = spots.map(c => {
-    const mouth = ring(c, Rs, 0);
-    let prev = mouth;
-    const K = 3;
-    for (let k = 1; k <= K; k++) {
-      const a = k / K * Math.PI / 4;
-      const next = ring(c, Rs * Math.cos(a), Rs * Math.sin(a));
-      band(prev, next, false); prev = next;
-    }
-    cap(prev, add(c[0], c[1], Rs * Math.SQRT2), false);
-    return mouth;
-  });
-  face(bot, holes, false);
-
-  const id = `triangle-block-${o.kind}-${o.leg}mm-${o.height}mm${o.pins ? '-pins' : ''}`;
-  return { id, name: BLOCKS[o.kind].name, positions, triangles, smoothTriangles: 0, outline: P, pins, options: o };
+  const id = `triangle-block-${o.kind}-${o.leg}mm-${o.height}mm${o.ridges ? '-ridges' : ''}`;
+  return { id, name: b.name, positions, triangles, smoothTriangles: 0, outline, plinth, options: o };
 }
 
 // Tilings of the plane by the unit, edge to edge, on a grid of leg-sized
 // squares, each square cut along one diagonal. Each tile is [R, P, Q]
-// (right-angle corner first), so unitPin gives its pin.
+// (right-angle corner first).
 //   squares   every square cut the same way: parallel diagonal lines
 //   chevrons  the cut flips from row to row: zigzag lines
 //   diamonds  the cut flips from square to square

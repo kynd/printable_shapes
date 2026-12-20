@@ -1,6 +1,6 @@
 // Triangle blocks: the 15 mm unit (a right isosceles triangle stood up as a
-// pillar) and blocks made of whole units, with one dome pin per unit on top
-// and a matching dimple underneath; peaked blocks have the dimples only.
+// pillar) and blocks made of whole units, with pyramid ridges on top and the
+// matching recesses underneath, so stacked blocks nest in line.
 //   ?shape=<kind>|all|set   which block (all: one of each; set: the print set, 4 / units of each, packed; with ?half, the half-height plate)
 import * as THREE from 'three';
 import { buildTriangleBlock, blockSetPlate, blockPrintSet, BLOCKS, TRI_DEFAULTS } from '../../js/triangle-blocks.js';
@@ -24,7 +24,7 @@ bar.appendChild(sel);
 barSep(bar);
 const dlBtn = barButton(bar, 'Download OBJ', { active: true });
 barSep(bar);
-const pinsBtn = barButton(bar, 'Pins', { active: opts.pins });
+const pinsBtn = barButton(bar, 'Ridges', { active: opts.ridges });
 const halfBtn = barButton(bar, 'Half height');
 const stackBtn = barButton(bar, 'Stack of 3');
 const flipBtn = barButton(bar, 'Show underside');
@@ -64,7 +64,7 @@ function rebuild() {
   const units = meshes.reduce((s, m) => s + BLOCKS[m.options.kind].units.length, 0);
   lblName.textContent = shape === 'set' ? `Print set, ${half ? 'half' : 'full'} height` : all ? 'All blocks' : BLOCKS[shape].name;
   const peak = !all && BLOCKS[shape].top === 'peak';
-  const pinText = !opts.pins ? '' : peak ? (meshes[0].dimples ? ` · ${units} dimple${units > 1 ? 's' : ''} underneath` : ' · too low for dimples') : all ? ' · dome pins ⌀3 mm' : ` · ${units} dome pin${units > 1 ? 's' : ''} ⌀3 mm`;
+  const pinText = !opts.ridges ? '' : peak ? ` · recesses underneath, on a ${meshes[0].plinth.toFixed(1)} mm plinth` : ' · 30° pyramid ridges, 5 mm';
   lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
   frame(shape === 'set' ? 2.0 : all ? 2.8 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);
   applyFlip();
@@ -83,7 +83,7 @@ function applyFlip() {
 }
 
 sel.addEventListener('change', () => { shape = sel.value; rebuild(); });
-pinsBtn.addEventListener('click', () => { opts.pins = !opts.pins; pinsBtn.classList.toggle('active', opts.pins); rebuild(); });
+pinsBtn.addEventListener('click', () => { opts.ridges = !opts.ridges; pinsBtn.classList.toggle('active', opts.ridges); rebuild(); });
 flipBtn.addEventListener('click', () => { flipBtn.classList.toggle('active'); applyFlip(); });
 stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
 halfBtn.addEventListener('click', () => { halfBtn.classList.toggle('active'); rebuild(); });
