@@ -17,8 +17,25 @@ export const STACK_PIN = { radius: 1.2, height: 2, clearance: 0.2, headroom: 0.2
 export function rightTriangle(leg = 20) {
   return { points: [[0, 0], [leg, 0], [0, leg]] };
 }
-// Pin / socket centres: a mirror pair about the triangle's diagonal
-export const pinSpots = (leg) => [[0.2 * leg, 0.45 * leg], [0.45 * leg, 0.2 * leg]];
+// Pin / socket centres: a mirror pair about the triangle's diagonal, on the
+// legs' perpendicular bisectors, a quarter of the way in. Whichever diagonal a
+// grid square is cut along, its two triangles put their four pins on the same
+// four points (the square's centre lines, a quarter in from each side), so
+// the pins of every tiling on the grid fall on one lattice, and layers cut in
+// different ways still stack.
+export const pinSpots = (leg) => [[leg / 4, leg / 2], [leg / 2, leg / 4]];
+
+// A tile's pins in the plane, from its three corners (any order)
+export function tilePins(corners, leg) {
+  const k = corners.findIndex((r, i) => {
+    const p = corners[(i + 1) % 3], q = corners[(i + 2) % 3];
+    return Math.abs((p[0] - r[0]) * (q[0] - r[0]) + (p[1] - r[1]) * (q[1] - r[1])) < 1e-6 * leg * leg;   // right angle
+  });
+  const R = corners[k], P = corners[(k + 1) % 3], Q = corners[(k + 2) % 3];
+  const u = [(P[0] - R[0]) / leg, (P[1] - R[1]) / leg], v = [(Q[0] - R[0]) / leg, (Q[1] - R[1]) / leg];
+  // the spots are symmetric in x and y, so which leg is which doesn't matter
+  return pinSpots(leg).map(([x, y]) => [R[0] + u[0] * x + v[0] * y, R[1] + u[1] * x + v[1] * y]);
+}
 
 export function buildTriangleBlock(opts = {}) {
   const o = { ...TRI_DEFAULTS, ...opts }, p = STACK_PIN;

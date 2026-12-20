@@ -1,6 +1,6 @@
 // Top view of three edge-to-edge tilings of the triangle block, side by side:
 // black lines on white.
-import { triangleTiling, TILINGS, TRI_DEFAULTS } from '../../js/triangle-blocks.js';
+import { triangleTiling, tilePins, TILINGS, TRI_DEFAULTS, STACK_PIN } from '../../js/triangle-blocks.js';
 
 const svg = document.getElementById('view');
 const leg = TRI_DEFAULTS.leg;
@@ -20,11 +20,12 @@ kinds.forEach((kind, k) => {
   html += `<g clip-path="url(#clip-${kind})">` + tiles.map(t => {
     const pts = t.map(([x, y]) => `${(x + cx).toFixed(3)},${(-y + cy).toFixed(3)}`);
     return `<polygon points="${pts.join(' ')}"/>`;
-  }).join('') + '</g>';
+  }).join('') + tiles.flatMap(t => tilePins(t, leg)).map(([x, y]) =>
+    `<circle cx="${(x + cx).toFixed(3)}" cy="${(-y + cy).toFixed(3)}" r="${STACK_PIN.radius}"/>`).join('') + '</g>';
   html += `<rect class="frame" x="${x0}" y="${y0}" width="${W}" height="${H}"/>`;
   html += `<text x="${cx}" y="${y0 + H + 8}">${TILINGS[kind]}</text>`;
 });
 svg.innerHTML = html;
 
 document.getElementById('lbl-info').textContent =
-  `${leg} mm legs · edge to edge: legs meet legs, long sides meet long sides`;
+  `${leg} mm legs · dots: stacking pins, on the same ${leg / 2} mm lattice in every tiling`;

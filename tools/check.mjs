@@ -290,6 +290,13 @@ console.log('Holes vs pin sockets: checked');
     if (!ok) fail = true;
     console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, ${ok ? 'ok' : 'FAIL'}`);
   }
+  // Pins fall on the same points in every tiling
+  const { triangleTiling, tilePins, TILINGS } = await import('../js/triangle-blocks.js');
+  const key = ([x, y]) => `${Math.round(x * 100)},${Math.round(y * 100)}`;
+  const sets = Object.keys(TILINGS).map(k => new Set(triangleTiling(k, 20, 60).flatMap(t => tilePins(t, 20)).filter(([x, y]) => Math.abs(x) < 50 && Math.abs(y) < 50).map(key)));
+  const same = sets.every(s => s.size === sets[0].size && [...s].every(p => sets[0].has(p)));
+  if (!same) fail = true;
+  console.log(`Triangle pins: ${sets[0].size} points in a 100 mm square, same in all ${sets.length} tilings, ${same ? 'ok' : 'FAIL'}`);
   const plate = trianglePlate();
   const closed = plate.every(m => meshStats(m).badEdges === 0);
   let near = Infinity;
