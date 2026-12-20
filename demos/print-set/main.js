@@ -21,7 +21,7 @@ bar.appendChild(sel);
 barSep(bar);
 const dlBtn = barButton(bar, 'Download plate OBJ', { active: true });
 barSep(bar);
-let withRunner = params.get('runner') !== 'off';
+let withRunner = params.get('runner') === 'on';
 const runnerBtn = barButton(bar, 'Runner under the parts', { active: withRunner });
 barSpacer(bar);
 const playBtn = Object.assign(document.createElement('button'), { className: 'play-btn' });

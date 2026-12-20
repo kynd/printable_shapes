@@ -217,8 +217,8 @@ export function exportItems(r) {
 }
 
 // Builds a set: { items: [{ mesh, offset, kind, group? }], size: [w, h], fits }
-//   runner: tie the small parts together on the bed (default on)
-export function buildSet(id, { runner = true } = {}) {
+//   runner: tie the small parts together on the bed, with support legs (default off)
+export function buildSet(id, { runner = false } = {}) {
   const set = SETS.find(s => s.id === id);
   const pent = cairoPentagon();
   const blocks = [], loose = [];

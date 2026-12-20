@@ -246,8 +246,8 @@ console.log('Holes vs pin sockets: checked');
 // come closer than 1.5 mm (vertex to vertex, seen from above)
 {
   const { SETS, buildSet } = await import('../js/print-sets.js');
-  for (const s of SETS) {
-    const r = buildSet(s.id);
+  for (const s of SETS) for (const runner of [false, true]) {
+    const r = buildSet(s.id, { runner });
     const closed = r.items.every(it => meshStats(it.mesh).badEdges === 0);
     const cell = 2, grid = new Map();
     r.items.forEach((it, i) => {
@@ -268,7 +268,7 @@ console.log('Holes vs pin sockets: checked');
     const linked = !r.runner || r.runner.linked === r.runner.of;
     const ok = r.fits && closed && near >= 1.5 && linked;
     if (!ok) fail = true;
-    console.log(`Print set ${s.id}: ${r.items.length} pieces${r.runner ? `, runner ties ${r.runner.linked}/${r.runner.of} parts` : ''}, ${r.size.map(v => v.toFixed(0)).join(' × ')} mm, closest pieces ${near === Infinity ? '> 4' : near.toFixed(1)} mm, ${ok ? 'ok' : 'FAIL'}`);
+    console.log(`Print set ${s.id}${runner ? ' (with runner)' : ''}: ${r.items.length} pieces${r.runner ? `, runner ties ${r.runner.linked}/${r.runner.of} parts` : ''}, ${r.size.map(v => v.toFixed(0)).join(' × ')} mm, closest pieces ${near === Infinity ? '> 4' : near.toFixed(1)} mm, ${ok ? 'ok' : 'FAIL'}`);
   }
 }
 // Flat hexagon: closed, every combination
