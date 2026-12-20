@@ -73,11 +73,15 @@ function barMesh(a, b, width, height) {
   return { positions, triangles };
 }
 
-// Support pillars: the parts stand on a thin peg, so each also gets three
-// slim columns from the bed up to the underside of its canopy, tied to the
-// runner at the foot. Each column narrows to a small tip that just fuses with
-// the part, so it snaps off cleanly, like a resin print's supports.
-export const SUPPORT = { width: 1.2, tip: 0.5, taper: 1.2, bite: 0.15, count: 3, minHeight: 2 };
+// Support legs: the parts stand on a thin peg, so each also gets splayed
+// legs, like a tripod: broad feet on the bed well outside the part, each leg
+// leaning in to a small tip that just fuses with the underside of the canopy,
+// so it snaps off cleanly, like a resin print's supports. The feet are tied
+// to each other and to the peg by the runner.
+//   width: leg (square); pad: foot pad side at the bed; padH, flareH: pad thickness, flare up to the leg
+//   lean: most a leg leans from vertical (degrees); reach: how far past the part's outline the feet may go
+export const SUPPORT = { width: 1.6, tip: 0.5, taper: 1.2, bite: 0.15, pad: 4, padH: 0.4, flareH: 1.6,
+  lean: 35, reach: 4, minHeight: 2 };
 
 // Lowest downward-facing surface of a mesh straight above (x, y), higher than zMin
 function underside(m, x, y, zMin) {
@@ -96,46 +100,69 @@ function underside(m, x, y, zMin) {
   return best;
 }
 
-// Where a part's support columns go, in the part's own frame (peg at the origin)
+const partRadius = (mesh) => { let R = 0; for (const p of mesh.positions) R = Math.max(R, Math.hypot(p[0], p[1])); return R; };
+
+// Where a part's support legs go, in the part's own frame (peg at the origin):
+// each leg's tip (under the part) and foot (on the bed), and how far out the feet reach
 export function partSupports(mesh, sp = SUPPORT) {
-  let R = 0;
-  for (const p of mesh.positions) R = Math.max(R, Math.hypot(p[0], p[1]));
-  const r = Math.min(4.5, Math.max(2.2, 0.65 * R)), out = [];
-  for (let k = 0; k < sp.count; k++) {
-    const a = Math.PI / 2 + k * 2 * Math.PI / sp.count, x = r * Math.cos(a), y = r * Math.sin(a);
+  const R = partRadius(mesh);
+  const r = Math.min(4.5, Math.max(2.2, 0.65 * R)), count = R > 4 ? 4 : 3, out = [];
+  // small parts get slimmer legs, so they keep clear of the peg
+  const width = R > 4 ? sp.width : 1.2, h = width / 2;
+  for (let k = 0; k < count; k++) {
+    const a = Math.PI / 2 + k * 2 * Math.PI / count, c = Math.cos(a), s = Math.sin(a), x = r * c, y = r * s;
     const zTip = underside(mesh, x, y, 0.7);
-    // the column stops short of the part under all four corners of its top
-    const h = sp.width / 2;
-    const zCorner = Math.min(...[[-h, -h], [h, -h], [h, h], [-h, h]].map(([dx, dy]) => underside(mesh, x + dx, y + dy, 0.7)));
     if (!isFinite(zTip) || zTip < sp.minHeight + sp.taper) continue;
-    out.push({ x, y, zTip: zTip + sp.bite, zCol: Math.min(zTip - sp.taper, zCorner - 0.3) });
+    // the leg stops short of the part under all four corners of its top
+    // (legs are square to the direction from the peg)
+    const zCorner = Math.min(...[[-h, -h], [h, -h], [h, h], [-h, h]].map(([u, v]) => underside(mesh, x + u * c - v * s, y + u * s + v * c, 0.7)));
+    const zCol = Math.min(zTip - sp.taper, zCorner - 0.3);
+    const flare = Math.min(sp.flareH, zCol / 2);   // short parts get a steeper flare
+    // the foot: out along the same direction, as far as the lean and the reach allow
+    const out_ = Math.min(Math.tan(sp.lean * Math.PI / 180) * (zCol - flare), R + sp.reach - r);
+    const rf = Math.max(r + Math.max(0, out_), PEG.r + 1 + width / 2 + 0.4);
+    // the pad keeps 1 mm clear of the peg, so small parts get smaller pads
+    const pad = Math.max(width + 0.8, Math.min(sp.pad, 2 * (rf - PEG.r - 1)));
+    out.push({ x, y, zTip: zTip + sp.bite, zCol, flare, pad, width, angle: a, fx: rf * c, fy: rf * s });
   }
-  return { r, columns: out };
+  const footR = Math.max(0, ...out.map(o => Math.hypot(o.fx, o.fy) + o.pad * Math.SQRT1_2));
+  return { r, columns: out, footR };
 }
 
-// One support column: a square column, then a taper to the tip
-function columnMesh({ x, y, zTip, zCol }, sp = SUPPORT) {
-  const sq = (w, z) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([dx, dy]) => [x + dx, y + dy, z]);
-  const positions = [...sq(sp.width / 2, 0), ...sq(sp.width / 2, zCol), ...sq(sp.tip / 2, zTip)];
-  const triangles = [[0, 2, 1], [0, 3, 2], [8, 9, 10], [8, 10, 11]];
-  for (const r of [0, 4]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; triangles.push([r + i, r + j, r + j + 4], [r + i, r + j + 4, r + i + 4]); }
+// Closed mesh through horizontal squares [cx, cy, half width, z], bottom to top, turned by angle
+function ringsMesh(rings, angle = 0) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const positions = rings.flatMap(([x, y, w, z]) => [[-w, -w], [w, -w], [w, w], [-w, w]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c, z]));
+  const n = rings.length, top = 4 * (n - 1);
+  const triangles = [[0, 2, 1], [0, 3, 2], [top, top + 1, top + 2], [top, top + 2, top + 3]];
+  for (let r = 0; r < top; r += 4) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; triangles.push([r + i, r + j, r + j + 4], [r + i, r + j + 4, r + i + 4]); }
   return { positions, triangles };
 }
 
+// One leg: a broad pad on the bed, a flare up to the leg, the leg leaning in
+// to the point under the part, then a short taper to the tip
+function legMesh({ x, y, zTip, zCol, flare, pad, width, angle, fx, fy }, sp = SUPPORT) {
+  return ringsMesh([
+    [fx, fy, pad / 2, 0], [fx, fy, pad / 2, sp.padH],
+    [fx, fy, width / 2, flare], [x, y, width / 2, zCol],
+    [x, y, sp.tip / 2, zTip],
+  ], angle);
+}
+
 export function buildSupports(part, at, rn = RUNNER) {
-  const { r, columns } = partSupports(part);
+  const { columns } = partSupports(part);
   const meshes = [];
-  const feet = columns.map(c => [c.x + at[0], c.y + at[1]]);
+  const feet = columns.map(c => [c.fx + at[0], c.fy + at[1]]);
   columns.forEach((c, k) => {
-    meshes.push(columnMesh({ ...c, x: feet[k][0], y: feet[k][1] }));
-    // spoke from the foot towards the peg, with a gate at the peg
-    const g = PEG.r + rn.gateLength, L = r, t = [(feet[k][0] - at[0]) / L, (feet[k][1] - at[1]) / L];
+    meshes.push(legMesh({ ...c, x: c.x + at[0], y: c.y + at[1], fx: feet[k][0], fy: feet[k][1] }));
+    // spoke from the foot to the peg, with a gate at the peg
+    const L = Math.hypot(c.fx, c.fy), g = PEG.r + rn.gateLength, t = [c.fx / L, c.fy / L];
     const p = s => [at[0] + t[0] * s, at[1] + t[1] * s];
     if (L - g > 0.3) meshes.push(barMesh(p(g), feet[k], rn.width, rn.height));
     meshes.push(barMesh(at, p(Math.min(L, g + 0.3)), rn.gateWidth, rn.gateHeight));
   });
-  // ring joining the feet, when it passes clear of the peg
-  if (columns.length > 1 && r / 2 > PEG.r + rn.width) feet.forEach((f, k) => meshes.push(barMesh(f, feet[(k + 1) % feet.length], rn.width, rn.height)));
+  // ring joining the feet
+  if (columns.length > 1) feet.forEach((f, k) => meshes.push(barMesh(f, feet[(k + 1) % feet.length], rn.width, rn.height)));
   return { meshes, columns: columns.length };
 }
 
@@ -218,7 +245,12 @@ export function buildSet(id, { runner = true } = {}) {
   }
   // Everything else in rows under the blocks, tallest footprint first
   const rowW = Math.max(width, 150);
-  loose.forEach(it => { it.b = bbox(it.mesh.positions); it.w = it.b[2] - it.b[0]; it.h = it.b[3] - it.b[1]; });
+  loose.forEach(it => {
+    it.b = bbox(it.mesh.positions);
+    // with the runner, a part also needs room for its support feet (peg at the origin)
+    if (runner && it.kind === 'part') { const f = partSupports(it.mesh).footR; it.b = [Math.min(it.b[0], -f), Math.min(it.b[1], -f), Math.max(it.b[2], f), Math.max(it.b[3], f)]; }
+    it.w = it.b[2] - it.b[0]; it.h = it.b[3] - it.b[1];
+  });
   loose.sort((a, b) => b.h - a.h);
   let x = 0, y = top, rowH = 0;
   for (const it of loose) {
