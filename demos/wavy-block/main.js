@@ -1,9 +1,9 @@
-// Wavy block: a cube whose six faces are the same wavy surface, so any face
-// fits any other. Optionally a 2 × 2 × 2 stack of them, each turned at random,
-// pulled a little apart so the faces show.
-//   ?stack   start with the stack
+// Wavy block: a square slab whose four sides are each one period of a sine
+// wave, so every side fits every other. Optionally a 3 × 3 patch of them,
+// each turned a random quarter turn (they look the same any way round).
+//   ?tiled   start with the 3 × 3 patch
 import * as THREE from 'three';
-import { buildWavyBlock, cubeTurns, WAVY_DEFAULTS, MAX_WAVE } from '../../js/wavy-blocks.js';
+import { buildWavyBlock, WAVY_DEFAULTS } from '../../js/wavy-blocks.js';
 import { toOBJ, meshStats } from '../../js/printable.js';
 import { setupScene, meshGeometry, download, playButton, barButton, barSep, barSpacer, sliders, PLA_DENSITY } from '../../js/demo-common.js';
 
@@ -17,14 +17,15 @@ const { camera, controls, zUp } = setupScene(canvas);
 const opts = { ...WAVY_DEFAULTS };
 const dlBtn = barButton(bar, 'Download OBJ', { active: true });
 barSep(bar);
-const stackBtn = barButton(bar, '2 × 2 × 2, pulled apart', { active: params.has('stack') });
+const tileBtn = barButton(bar, '3 × 3', { active: params.has('tiled') });
 barSpacer(bar);
 const playBtn = Object.assign(document.createElement('button'), { className: 'play-btn' });
 bar.appendChild(playBtn);
 playButton(playBtn, controls);
 sliders(document.getElementById('params'), [
   { key: 'side', label: 'Side', min: 12, max: 40, step: 1, unit: 'mm' },
-  { key: 'wave', label: 'Wave', min: 0, max: 4, step: 0.25, unit: 'mm' },
+  { key: 'amplitude', label: 'Wave', min: 0, max: 6, step: 0.25, unit: 'mm' },
+  { key: 'height', label: 'Height', min: 2, max: 30, step: 1, unit: 'mm' },
 ], opts, () => rebuild());
 
 const MAT = new THREE.MeshStandardMaterial({ color: 0xe0e0e0, roughness: 0.55, side: THREE.DoubleSide });
@@ -32,47 +33,45 @@ const holder = new THREE.Group();
 zUp.add(holder);
 let objs = [], block = null;
 
-// For display: each face gets its own vertices (smooth within the face, sharp edges)
+// For display: the walls get their own vertices with smooth normals, the top
+// and bottom flat ones (the printed mesh shares them, so it stays closed)
 function displayMesh(m) {
-  const positions = [], triangles = [];
-  for (const f of m.faces) {
-    const map = new Map();
-    for (let t = f.start; t < f.start + f.count; t++) triangles.push(m.triangles[t].map(i => {
-      if (!map.has(i)) { map.set(i, positions.length); positions.push(m.positions[i]); }
-      return map.get(i);
-    }));
-  }
-  return { positions, triangles };
+  const N = (m.positions.length - 2) / 2, P = m.positions, positions = [], triangles = [];
+  for (let i = 0; i < 2 * N; i++) positions.push(P[i]);
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; triangles.push([i, j, j + N], [i, j + N, i + N]); }
+  const smoothUpTo = triangles.length;
+  const b = positions.length;
+  for (let i = 0; i < 2 * N + 2; i++) positions.push(P[i]);
+  const cb = b + 2 * N, ct = cb + 1;
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; triangles.push([cb, b + j, b + i], [ct, b + i + N, b + j + N]); }
+  return { mesh: { positions, triangles }, smoothUpTo };
 }
 
 function rebuild() {
   objs.forEach(o => { o.geometry.dispose(); holder.remove(o); });
   objs = [];
   block = buildWavyBlock(opts);
-  const shown = buildWavyBlock({ ...opts, centred: true });
-  const geo = meshGeometry(displayMesh(shown));
-  const stack = stackBtn.classList.contains('active');
-  const turns = cubeTurns(), L = opts.side, gap = stack ? 6 : 0;
-  let seed = 11;
+  const { mesh, smoothUpTo } = displayMesh(block);
+  const geo = meshGeometry(mesh, smoothUpTo);
+  const tiled = tileBtn.classList.contains('active');
+  let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const n = stack ? 2 : 1;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
+  const n = tiled ? 3 : 1;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
     const o = new THREE.Mesh(geo, MAT);
-    const M = stack ? turns[Math.floor(rnd() * 24)] : turns[0];
-    o.matrixAutoUpdate = false;
-    const c = (v) => (v - (n - 1) / 2) * (L + gap);
-    o.matrix.set(M[0][0], M[0][1], M[0][2], c(i), M[1][0], M[1][1], M[1][2], c(j), M[2][0], M[2][1], M[2][2], c(k) + (n * L + (n - 1) * gap) / 2, 0, 0, 0, 1);
+    o.position.set((c - (n - 1) / 2) * opts.side, (r - (n - 1) / 2) * opts.side, 0);
+    o.rotation.z = tiled ? Math.floor(rnd() * 4) * Math.PI / 2 : 0;
     holder.add(o); objs.push(o);
   }
-  const w = block.options.wave, grams = meshStats(block).volume / 1000 * PLA_DENSITY;
-  lblName.textContent = stack ? 'Wavy blocks, 2 × 2 × 2' : 'Wavy block';
-  lblInfo.textContent = `${L} mm cube · ${w} mm wave${w < opts.wave ? ' (deepest for this size)' : ''} on all six faces · ${opts.clearance} mm clearance · ≈ ${grams.toFixed(1)} g PLA (solid)${stack ? ' each' : ''}`;
-  const d = (stack ? 2.6 : 1.5) * L / 20, h = stack ? 2 * L + gap : L;
-  controls.target.set(0, h / 2, 0);
-  camera.position.set(40 * d, 40 * d + h / 2, 75 * d);
+  const grams = meshStats(block).volume / 1000 * PLA_DENSITY;
+  lblName.textContent = tiled ? 'Wavy blocks, 3 × 3' : 'Wavy block';
+  lblInfo.textContent = `${opts.side} mm square · ${block.options.amplitude} mm wave${block.options.amplitude < opts.amplitude ? ' (deepest for this size)' : ''} · ${opts.height} mm tall · ${opts.clearance} mm clearance per side · ≈ ${grams.toFixed(1)} g PLA (solid)${tiled ? ' each' : ''}`;
+  const d = (tiled ? 3 : 1.3) * opts.side / 20;
+  controls.target.set(0, opts.height / 2, 0);
+  camera.position.set(0, 48 * d + opts.height, 80 * d);
   controls.update();
 }
 
-stackBtn.addEventListener('click', () => { stackBtn.classList.toggle('active'); rebuild(); });
+tileBtn.addEventListener('click', () => { tileBtn.classList.toggle('active'); rebuild(); });
 dlBtn.addEventListener('click', () => download(`${block.id}.obj`, toOBJ([{ mesh: block }])));
 rebuild();

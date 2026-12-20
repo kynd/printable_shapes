@@ -14,8 +14,8 @@
   <main class="main-wrap"><div class="main-inner">
     <h1>Base Shape</h1>
     <div class="monologue">
-      <p>A cube with all six faces bent into the same wave: a pinwheel of four bumps and four dents. Any face fits any other face, so the cubes stack into a solid grid whichever way each one is turned, side by side and on top of each other.</p>
-      <p>Building blocks, a puzzle cube, dice that lock together.</p>
+      <p>A square slab with every side bent into one full sine wave, all four the same. Any side fits any other side, so the tiles lock into a square grid whichever way each one is turned.</p>
+      <p>Floor tiles, puzzle pieces, paving, a rippled patchwork of fields.</p>
     </div>
 
     <section class="demo-section" id="unit">
@@ -28,28 +28,27 @@
       </div>
       <div class="prose">
         <ul class="specs">
-          <li>20 mm cube. All six faces the same; no pins.</li>
-          <li>Each face: two crossed sine waves, 1.5 mm deep, flat along its edges, centre lines and diagonals. A bump on one face meets a dent on the face it touches.</li>
-          <li>Edges straight and corners square: with every face alike and any face fitting any other, they have to be.</li>
-          <li>Faces set in 0.1 mm, so neighbours slide together (0.2 mm between them).</li>
-          <li>Side faces lean out at most 41°, so they print without supports. The face on the bed can't be flat: print it on supports (tree supports, from the bed only).</li>
-          <li>Solid: about 9.6 g at 100% infill.</li>
+          <li>20 mm square, 10 mm tall. Flat top and bottom, no pins.</li>
+          <li>Each side: one period of a sine wave, 2.5 mm high, out on one half and in on the other. Square corners. The wave can go up to 15% of the side (3 mm here).</li>
+          <li>Walls set in 0.1 mm, so neighbours slide together (0.2 mm between them).</li>
+          <li>Solid: about 4.8 g at 100% infill.</li>
+          <li>See 3 × 3, or change the size, wave and height, in the full-size demo.</li>
         </ul>
       </div>
     </section>
 
-    <section class="demo-section" id="stacking">
+    <section class="demo-section" id="tiling">
       <div class="demo-header">
-        <h2>Stacking</h2>
-        <a href="../../demos/wavy-block/index.html?stack" target="_blank" rel="noopener">open full size ↗</a>
+        <h2>Tiling</h2>
+        <a href="../../demos/wavy-tiling/index.html" target="_blank" rel="noopener">open full size ↗</a>
       </div>
       <div class="demo-embed">
-        <iframe src="../../demos/wavy-block/index.html?stack&amp;embedded" title="Wavy Block Stacking Demo" scrolling="no"></iframe>
+        <iframe src="../../demos/wavy-tiling/index.html?embedded" title="Wavy Tiling Demo" scrolling="no"></iframe>
       </div>
       <div class="prose">
         <ul class="specs">
-          <li>Eight cubes, each turned one of its 24 ways at random, pulled 6 mm apart.</li>
-          <li>The cube looks the same after any of its 24 turns, and the wave repeats every 20 mm through the grid, so touching faces always match.</li>
+          <li>A 20 mm square grid. Left: tiled. Right: the same tiles pulled apart.</li>
+          <li>The tile looks the same after a quarter turn, and each side is point-symmetric about its middle (turned half a turn, it is its own match), so any side meets any side.</li>
         </ul>
       </div>
     </section>
