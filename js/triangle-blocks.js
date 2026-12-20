@@ -35,9 +35,14 @@ export const BLOCKS = {
   'peak-unit':     { name: 'Peak unit', top: 'peak', units: [U([0, 0], [1, 0], [0, 1])] },
   'peak-triangle': { name: 'Peak triangle', top: 'peak', units: [U([1, 0], [0, 0], [1, 1]), U([1, 0], [2, 0], [1, 1])] },
   'peak-square':   { name: 'Peak square', top: 'peak', units: [U([1, 1], [1, 0], [2, 1]), U([1, 1], [2, 1], [1, 2]), U([1, 1], [1, 2], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
+  // More roofs on the two-unit square: a pyramid (four faces up to a point
+  // over the middle) and a slope (one face, from one side up to the other)
+  'pyramid-square': { name: 'Pyramid square', top: 'pyramid', units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
+  'slope-square':   { name: 'Slope square', top: 'slope', units: [U([0, 0], [1, 0], [0, 1]), U([1, 1], [0, 1], [1, 0])] },
 };
 export const FLAT_KINDS = Object.keys(BLOCKS).filter(k => !BLOCKS[k].top);
-export const PEAK_KINDS = Object.keys(BLOCKS).filter(k => BLOCKS[k].top === 'peak');
+// every block with a roof (peak, pyramid or slope)
+export const PEAK_KINDS = Object.keys(BLOCKS).filter(k => BLOCKS[k].top);
 
 // Convex outline (CCW) of a set of points
 function hull(points) {
@@ -67,7 +72,7 @@ function ridgeHeight(x, y, cell, extra = 0) {
 // takes whole and half cells, and both the ridges and a peaked top are exact.
 export function buildTriangleBlock(opts = {}) {
   const o = { kind: 'unit', ...TRI_DEFAULTS, ...opts }, b = BLOCKS[o.kind];
-  const L = o.leg, H = o.height, cell = L / RIDGES.cells, peak = b.top === 'peak';
+  const L = o.leg, H = o.height, cell = L / RIDGES.cells, peak = !!b.top;
   const outline = hull(b.units.flat()).map(([x, y]) => [x * L, y * L]);
   const units = b.units.map(u => u.map(([x, y]) => [x * L, y * L]));
   const apex = cell / 2 * Math.tan(RIDGES.slope * Math.PI / 180), recess = apex + RIDGES.clearance;
@@ -77,6 +82,9 @@ export function buildTriangleBlock(opts = {}) {
   const inside = (q, poly, eps) => poly.every((p, i) => cross(p, poly[(i + 1) % poly.length], q) >= -eps);
   const topZ = (x, y) => {
     if (!peak) return H + (o.ridges ? ridgeHeight(x, y, cell) : 0);
+    // the two-unit square [0, L]²: a pyramid to its middle, or a slope rising along x
+    if (b.top === 'pyramid') return plinth + (H - plinth) * (1 - 2 * Math.max(Math.abs(x - L / 2), Math.abs(y - L / 2)) / L);
+    if (b.top === 'slope') return plinth + (H - plinth) * x / L;
     // the unit under (x, y): its height, H over the right angle R, falling to the plinth on its long side
     const u = units.find(t => { const sg = Math.sign(cross(...t)); return t.every((p, i) => sg * cross(p, t[(i + 1) % 3], [x, y]) >= -1e-6); });
     const [R, P, Q] = u, d = cross(R, P, Q);
@@ -130,13 +138,15 @@ export function layOnSide(m) {
     const b = P[(i + 1) % P.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return [(b[1] - a[1]) / len, -(b[0] - a[0]) / len, 0];
   });
-  if (BLOCKS[o.kind].top === 'peak') for (const [R, Pp, Q] of BLOCKS[o.kind].units) {
-    const r = [R[0] * L, R[1] * L, o.height], p = [Pp[0] * L, Pp[1] * L, m.plinth], q = [Q[0] * L, Q[1] * L, m.plinth];
-    const e1 = p.map((v, k) => v - r[k]), e2 = q.map((v, k) => v - r[k]);
-    let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-    if (n[2] < 0) n = n.map(v => -v);
-    const l = Math.hypot(...n);
-    normals.push(n.map(v => v / l));
+  // a roof's faces: the distinct sloped normals among the top triangles (top vertices are odd)
+  if (BLOCKS[o.kind].top) for (const t of m.triangles) {
+    if (!t.every(k => k % 2)) continue;
+    const [a, b, c] = t.map(k => m.positions[k]);
+    const e1 = b.map((v, k) => v - a[k]), e2 = c.map((v, k) => v - a[k]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...n);
+    if (l < 1e-9 || n[2] / l > 0.999) continue;
+    const u = n.map(v => v / l);
+    if (!normals.some(w => w[0] * u[0] + w[1] * u[1] + w[2] * u[2] > 0.9999)) normals.push(u);
   }
   let best = null;
   for (const n of normals) {
@@ -190,11 +200,11 @@ export function triangleTiling(kind, leg, range) {
 }
 
 // Print plate: rows of blocks, `gap` apart; each row is [kinds, height].
-// Default: the flat blocks at full and at half height, then the peaked ones
-// at both heights.
+// Default: the flat blocks at full and at half height, then the roofed ones
+// at full and at half height.
 export function blockSetPlate({ rows, gap = 5, ...opts } = {}) {
   const H = opts.height ?? TRI_DEFAULTS.height;
-  rows = rows || [[FLAT_KINDS, H], [FLAT_KINDS, H / 2], [[...PEAK_KINDS, ...PEAK_KINDS], null]];
+  rows = rows || [[FLAT_KINDS, H], [FLAT_KINDS, H / 2], [PEAK_KINDS, H], [PEAK_KINDS, H / 2]];
   const out = [];
   let y = 0;
   for (const [kinds, height] of rows) {

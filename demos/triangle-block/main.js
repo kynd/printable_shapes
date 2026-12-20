@@ -63,7 +63,7 @@ function rebuild() {
   const grams = meshes.reduce((s, m) => s + meshStats(m).volume, 0) / 1000 * PLA_DENSITY;
   const units = meshes.reduce((s, m) => s + BLOCKS[m.options.kind].units.length, 0);
   lblName.textContent = shape === 'set-both' ? 'Print set, both heights' : shape === 'set' ? `Print set, ${half ? 'half' : 'full'} height` : all ? 'All blocks' : BLOCKS[shape].name;
-  const peak = !all && BLOCKS[shape].top === 'peak';
+  const peak = !all && !!BLOCKS[shape].top;
   const pinText = !opts.ridges ? '' : peak ? ` · recesses underneath, on a ${meshes[0].plinth.toFixed(1)} mm plinth` : ` · 30° pyramid ridges, ${opts.leg / RIDGES.cells} mm`;
   lblInfo.textContent = `${all ? `${meshes.length} blocks` : `${units} unit${units > 1 ? 's' : ''}`} · ${opts.leg} mm legs · ${shape === 'all' || shape === 'set-both' ? `${opts.height} and ${opts.height / 2}` : h} mm tall${pinText} · ≈ ${grams.toFixed(1)} g PLA (solid)`;
   frame(shape === 'set-both' ? 2.8 : shape === 'set' ? 2.2 : all ? 3.2 : n > 1 ? 2.2 : 1.2, all ? 0 : n > 1 ? 3 * h + 8 : h);

@@ -31,7 +31,7 @@ const NAV = [
   { label: 'Base Shape', href: 'triangle-blocks/base-shape/', slug: 'triangle-blocks/base-shape',
     subLinks: [{ label: 'Unit', href: '#unit' }, { label: 'Tiling', href: '#tiling' }] },
   { label: 'Blocks', href: 'triangle-blocks/blocks/', slug: 'triangle-blocks/blocks',
-    subLinks: [{ label: 'All blocks', href: '#all' }, { label: 'Peaked blocks', href: '#peaked' }] },
+    subLinks: [{ label: 'All blocks', href: '#all' }, { label: 'Roof blocks', href: '#peaked' }] },
   { label: 'Print Set', href: 'triangle-blocks/print-set/', slug: 'triangle-blocks/print-set',
     subLinks: [{ label: 'Full height', href: '#full-height' }, { label: 'Half height', href: '#half-height' }, { label: 'Both heights', href: '#both-heights' }] },
   { section: 'Wavy Blocks' },

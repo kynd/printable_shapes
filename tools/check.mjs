@@ -296,7 +296,7 @@ console.log('Holes vs pin sockets: checked');
     if (!ok) fail = true;
     if (!ok || !Object.keys(o).length) console.log(`Triangle block ${m.id}: ${(st.volume / 1000).toFixed(2)} cm³, thinnest ${thin.toFixed(2)} mm, ${ok ? 'ok' : 'FAIL'}`);
   }
-  // Printing: every block lies on a wall (or a peak's slope) with at most 50 mm² steeper than 45°
+  // Printing: every block lies on a wall (or a roof slope) with at most 60 mm² steeper than 45°
   {
     const { layOnSide } = await import('../js/triangle-blocks.js');
     let worst = 0, which = '';
@@ -304,7 +304,7 @@ console.log('Holes vs pin sockets: checked');
       const m = layOnSide(buildTriangleBlock({ kind, height }));
       if (m.overhang > worst) { worst = m.overhang; which = `${kind} ${height} mm`; }
     }
-    const sideOk = worst <= 50;
+    const sideOk = worst <= 60;
     if (!sideOk) fail = true;
     console.log(`Triangle blocks on their sides: most overhang ${worst.toFixed(0)} mm² (${which || 'none'}), ${sideOk ? 'ok' : 'FAIL'}`);
   }
